@@ -1,3 +1,42 @@
+// ========== Brotli-wasm lazy loader ==========
+let _brotliInstance = null;
+let _brotliPromise = null;
+
+async function getBrotli() {
+  if (_brotliInstance) return _brotliInstance;
+  if (!_brotliPromise) {
+    _brotliPromise =
+      import('https://unpkg.com/brotli-wasm@3.0.0/index.web.js?module')
+        .then((mod) => mod.default)
+        .then((instance) => {
+          _brotliInstance = instance;
+          return instance;
+        });
+  }
+  return _brotliPromise;
+}
+
+function toBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++)
+    binary += String.fromCharCode(bytes[i]);
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function fromBase64Url(str) {
+  const base64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '==='.slice(0, (4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// =============================================
+
 class JSConsoleApp {
   // Chromis Design System — palette registry
   // Each palette defines CSS tokens, Monaco editor colors, and preview swatches
@@ -1135,15 +1174,20 @@ class JSConsoleApp {
     // Dispatch event to signal app is fully initialized
     document.dispatchEvent(new CustomEvent('appInitialized'));
 
+    // Pre-warm brotli WASM in the background so it's ready before the user clicks Share
+    getBrotli().catch(() => {});
+
     // Load shared project from URL if present
-    if (!this.loadFromURL()) {
-      // Show welcome picker on first visit, otherwise render normally
-      if (this.isFirstVisit()) {
-        this.showWelcomePicker();
-      } else {
-        this.render();
+    this.loadFromURL().then((loaded) => {
+      if (!loaded) {
+        // Show welcome picker on first visit, otherwise render normally
+        if (this.isFirstVisit()) {
+          this.showWelcomePicker();
+        } else {
+          this.render();
+        }
       }
-    }
+    });
   }
 
   async initializeMonacoEditor() {
@@ -1711,18 +1755,8 @@ class JSConsoleApp {
     const btn = document.getElementById('header-share');
     if (!btn) return;
     const files = this.stateManager.getState('files') || [];
-    const payload = JSON.stringify(
-      files.map((f) => ({ p: f.path, l: f.language, c: f.content })),
-    );
-    const encoded = btoa(unescape(encodeURIComponent(payload)));
-    const estimatedLength =
-      window.location.origin.length +
-      window.location.pathname.length +
-      '#project='.length +
-      encoded.length;
-    const overLimit = estimatedLength > 8000;
-    btn.disabled = overLimit;
-    btn.title = overLimit ? 'Project too large to share via URL' : 'Share Code';
+    btn.disabled = files.length === 0;
+    btn.title = 'Share Code';
   }
 
   togglePalettePicker() {
@@ -2820,6 +2854,37 @@ class JSConsoleApp {
     }
   }
 
+  showToast(message, { icon = 'check', duration = 2500 } = {}) {
+    const existing = document.querySelector('.app-toast');
+    if (existing) existing.remove();
+
+    const iconSvg =
+      icon === 'check'
+        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+             <polyline points="20 6 9 17 4 12"/>
+           </svg>`
+        : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+             <line x1="12" y1="16" x2="12.01" y2="16"/>
+           </svg>`;
+
+    const toast = document.createElement('div');
+    toast.className = 'app-toast';
+    toast.innerHTML = `<span class="toast-icon">${iconSvg}</span><span>${message}</span>`;
+    document.body.appendChild(toast);
+
+    const dismiss = () => {
+      toast.classList.add('toast-leaving');
+      toast.addEventListener('animationend', () => toast.remove(), {
+        once: true,
+      });
+    };
+
+    setTimeout(dismiss, duration);
+  }
+
   showWelcomeMessage() {
     // Add welcome message to console
     this.consoleEngine.addOutput('info', [
@@ -3257,38 +3322,60 @@ class JSConsoleApp {
   }
 
   // ========== Share via URL ==========
-  shareViaURL() {
+  async shareViaURL() {
     const files = this.stateManager.getState('files') || [];
     if (files.length === 0) return;
 
+    this.updateStatus('Generating share URL…');
     try {
       const payload = JSON.stringify(
         files.map((f) => ({ p: f.path, l: f.language, c: f.content })),
       );
-      const encoded = btoa(unescape(encodeURIComponent(payload)));
-      const url = `${window.location.origin}${window.location.pathname}#project=${encoded}`;
+      const brotli = await getBrotli();
+      const compressed = brotli.compress(new TextEncoder().encode(payload), {
+        quality: 6,
+      });
+      const encoded = toBase64Url(compressed);
+      const url = `${window.location.origin}${window.location.pathname}#project=br:${encoded}`;
 
       if (url.length > 8000) {
         this.updateStatus('Project too large to share via URL');
         return;
       }
 
-      navigator.clipboard
-        .writeText(url)
-        .then(() => this.updateStatus('Share URL copied to clipboard!'))
-        .catch(() => this.updateStatus('Failed to copy URL'));
+      try {
+        await navigator.clipboard.writeText(url);
+        this.showToast('Share URL copied to clipboard!');
+        this.updateStatus('Share URL copied');
+      } catch {
+        // Clipboard denied (non-HTTPS or activation timeout) — show the URL directly
+        prompt('Copy this share URL:', url);
+        this.showToast('Share URL ready — copy from dialog', { icon: 'info' });
+        this.updateStatus('Share URL ready');
+      }
     } catch (e) {
       this.updateStatus('Failed to generate share URL');
     }
   }
 
-  loadFromURL() {
+  async loadFromURL() {
     const hash = window.location.hash;
     if (!hash.startsWith('#project=')) return false;
 
+    this.updateStatus('Loading shared project…');
     try {
       const encoded = hash.slice('#project='.length);
-      const json = decodeURIComponent(escape(atob(encoded)));
+      let json;
+
+      if (encoded.startsWith('br:')) {
+        const brotli = await getBrotli();
+        const decompressed = brotli.decompress(fromBase64Url(encoded.slice(3)));
+        json = new TextDecoder().decode(decompressed);
+      } else {
+        // Legacy btoa format
+        json = decodeURIComponent(escape(atob(encoded)));
+      }
+
       const data = JSON.parse(json);
       if (!Array.isArray(data) || data.length === 0) return false;
 
@@ -3305,12 +3392,19 @@ class JSConsoleApp {
           content: f.c,
         }));
       if (files.length === 0) return false;
+
       this.stateManager.setState('files', files);
       this.switchFile(files[0].path);
-      this.updateStatus('Project loaded from URL');
-      window.location.hash = '';
+      history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search,
+      );
+      this.render();
+      this.updateStatus('Shared project loaded');
       return true;
     } catch (e) {
+      this.updateStatus('Failed to load shared project');
       return false;
     }
   }
