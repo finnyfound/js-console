@@ -46,6 +46,84 @@ class ConsoleEngine {
       engine.addOutput('info', args);
       engine.originalConsole.info(...args);
     };
+
+    console.clear = () => {
+      engine.clearOutput();
+      engine.originalConsole.clear();
+    };
+
+    console.table = (data, columns) => {
+      engine.addOutput('table', [data, columns]);
+      engine.originalConsole.log(data);
+    };
+
+    console.group = (...args) => {
+      engine.addOutput('group-start', args.length ? args : ['console.group']);
+      engine.originalConsole.log('▶', ...args);
+    };
+
+    console.groupCollapsed = (...args) => {
+      engine.addOutput(
+        'group-collapsed',
+        args.length ? args : ['console.groupCollapsed'],
+      );
+      engine.originalConsole.log('▷', ...args);
+    };
+
+    console.groupEnd = () => {
+      engine.addOutput('group-end', []);
+      engine.originalConsole.log('◀ group end');
+    };
+
+    console.time = (label = 'default') => {
+      if (!engine._timers) engine._timers = {};
+      engine._timers[label] = performance.now();
+    };
+
+    console.timeEnd = (label = 'default') => {
+      if (!engine._timers || !engine._timers[label]) {
+        engine.addOutput('warn', [`Timer '${label}' does not exist`]);
+        return;
+      }
+      const elapsed = performance.now() - engine._timers[label];
+      delete engine._timers[label];
+      engine.addOutput('log', [`${label}: ${elapsed.toFixed(3)}ms`]);
+      engine.originalConsole.log(`${label}: ${elapsed.toFixed(3)}ms`);
+    };
+
+    console.timeLog = (label = 'default') => {
+      if (!engine._timers || !engine._timers[label]) {
+        engine.addOutput('warn', [`Timer '${label}' does not exist`]);
+        return;
+      }
+      const elapsed = performance.now() - engine._timers[label];
+      engine.addOutput('log', [`${label}: ${elapsed.toFixed(3)}ms`]);
+      engine.originalConsole.log(`${label}: ${elapsed.toFixed(3)}ms`);
+    };
+
+    console.count = (label = 'default') => {
+      if (!engine._counters) engine._counters = {};
+      engine._counters[label] = (engine._counters[label] || 0) + 1;
+      engine.addOutput('log', [`${label}: ${engine._counters[label]}`]);
+    };
+
+    console.countReset = (label = 'default') => {
+      if (!engine._counters) engine._counters = {};
+      engine._counters[label] = 0;
+    };
+
+    console.assert = (condition, ...args) => {
+      if (!condition) {
+        engine.addOutput('error', [
+          `Assertion failed: ${args.length ? args.map((a) => engine.formatValue(a)).join(' ') : ''}`,
+        ]);
+      }
+    };
+
+    console.dir = (obj) => {
+      engine.addOutput('dir', [obj]);
+      engine.originalConsole.log(obj);
+    };
   }
 
   setupBuiltinFunctions() {
@@ -91,10 +169,10 @@ JS Console Commands:
   }
 
   addOutput(type, args) {
-    const formattedArgs = args.map((arg) => this.formatValue(arg));
     const newOutput = {
       type,
-      content: formattedArgs,
+      rawArgs: args,
+      content: args.map((arg) => this.formatValue(arg)),
       timestamp: new Date().toLocaleTimeString(),
     };
 
@@ -367,43 +445,331 @@ JS Console Commands:
 
     consoleLog.innerHTML = '';
 
+    let groupStack = [];
     this.output.forEach((item) => {
+      if (item.type === 'group-end') {
+        groupStack.pop();
+        return;
+      }
+
       const logEntry = document.createElement('div');
-      logEntry.className = `console-entry console-${item.type}`;
+      logEntry.className = `console-entry console-${item.type === 'dir' || item.type === 'result' ? 'result' : item.type === 'table' ? 'log' : item.type === 'group-start' ? 'log' : item.type === 'group-collapsed' ? 'log' : item.type}`;
 
-      // Create prompt element
-      const prompt = document.createElement('span');
-      prompt.className = 'console-prompt';
-      prompt.textContent = '> ';
+      if (item.type === 'group-start' || item.type === 'group-collapsed') {
+        const groupEl = this.createGroupElement(item);
+        const target =
+          groupStack.length > 0
+            ? groupStack[groupStack.length - 1]
+            : consoleLog;
+        target.appendChild(groupEl);
+        groupStack.push(groupEl.querySelector('.console-group-content'));
+        return;
+      }
 
-      const content = document.createElement('div');
-      content.className = 'console-content';
-
-      // Handle multiple arguments properly - each on its own line if needed
-      if (item.content.length === 1) {
-        content.textContent = item.content[0];
-      } else {
-        // Multiple arguments - display them separated by spaces but preserve structure
-        content.innerHTML = item.content
-          .map((arg) => {
-            const span = document.createElement('span');
-            span.textContent = arg;
-            return span.outerHTML;
-          })
-          .join(' ');
+      if (item.type === 'table') {
+        const tableEl = this.createTableElement(
+          item.rawArgs[0],
+          item.rawArgs[1],
+        );
+        logEntry.appendChild(tableEl);
+        const target =
+          groupStack.length > 0
+            ? groupStack[groupStack.length - 1]
+            : consoleLog;
+        target.appendChild(logEntry);
+        return;
       }
 
       const entryContainer = document.createElement('div');
       entryContainer.className = 'console-entry-container';
-      entryContainer.appendChild(prompt);
-      entryContainer.appendChild(content);
 
+      const prompt = document.createElement('span');
+      prompt.className = 'console-prompt';
+      prompt.textContent =
+        item.type === 'result' ? '← ' : item.type === 'command' ? '› ' : '> ';
+      entryContainer.appendChild(prompt);
+
+      const content = document.createElement('div');
+      content.className = 'console-content';
+
+      if (
+        item.type === 'dir' ||
+        item.type === 'result' ||
+        item.type === 'log' ||
+        item.type === 'info' ||
+        item.type === 'warn' ||
+        item.type === 'error'
+      ) {
+        const rawArgs = item.rawArgs || [];
+        rawArgs.forEach((arg, i) => {
+          if (i > 0) content.appendChild(document.createTextNode(' '));
+          content.appendChild(this.createValueNode(arg));
+        });
+      } else {
+        item.content.forEach((text, i) => {
+          if (i > 0) content.appendChild(document.createTextNode(' '));
+          const span = document.createElement('span');
+          span.textContent = text;
+          content.appendChild(span);
+        });
+      }
+
+      entryContainer.appendChild(content);
       logEntry.appendChild(entryContainer);
-      consoleLog.appendChild(logEntry);
+
+      const target =
+        groupStack.length > 0 ? groupStack[groupStack.length - 1] : consoleLog;
+      target.appendChild(logEntry);
     });
 
-    // Auto-scroll to bottom
     consoleLog.scrollTop = consoleLog.scrollHeight;
+  }
+
+  createValueNode(value) {
+    if (value === null) return this.createPrimitiveNode('null', 'null');
+    if (value === undefined)
+      return this.createPrimitiveNode('undefined', 'undefined');
+    if (typeof value === 'boolean')
+      return this.createPrimitiveNode(String(value), 'boolean');
+    if (typeof value === 'number')
+      return this.createPrimitiveNode(String(value), 'number');
+    if (typeof value === 'string')
+      return this.createPrimitiveNode(value, 'string');
+    if (typeof value === 'symbol')
+      return this.createPrimitiveNode(value.toString(), 'symbol');
+    if (typeof value === 'bigint')
+      return this.createPrimitiveNode(`${value}n`, 'number');
+    if (typeof value === 'function')
+      return this.createPrimitiveNode(value.toString(), 'function');
+
+    if (value instanceof Error) {
+      return this.createPrimitiveNode(
+        `${value.name}: ${value.message}`,
+        'error',
+      );
+    }
+
+    if (value instanceof HTMLElement || value instanceof Node) {
+      return this.createDOMNode(value);
+    }
+
+    if (Array.isArray(value)) {
+      return this.createExpandableNode(value, 'array');
+    }
+
+    if (typeof value === 'object') {
+      return this.createExpandableNode(value, 'object');
+    }
+
+    return this.createPrimitiveNode(String(value), 'string');
+  }
+
+  createPrimitiveNode(text, type) {
+    const span = document.createElement('span');
+    span.className = `console-value console-value-${type}`;
+    span.textContent = text;
+    return span;
+  }
+
+  createDOMNode(element) {
+    const span = document.createElement('span');
+    span.className = 'console-value console-value-dom';
+    const tag = element.tagName
+      ? element.tagName.toLowerCase()
+      : element.nodeName;
+    const id = element.id ? `#${element.id}` : '';
+    const classes = element.classList?.length
+      ? `.${[...element.classList].join('.')}`
+      : '';
+    span.textContent = `<${tag}${id}${classes}>`;
+    return span;
+  }
+
+  createExpandableNode(value, kind) {
+    const wrapper = document.createElement('span');
+    wrapper.className = 'console-inspector';
+
+    const toggle = document.createElement('span');
+    toggle.className = 'console-inspector-toggle';
+    toggle.textContent = '▶';
+
+    const preview = document.createElement('span');
+    preview.className = 'console-inspector-preview';
+    preview.textContent = this.getPreview(value, kind);
+
+    const detail = document.createElement('div');
+    detail.className = 'console-inspector-detail';
+    detail.style.display = 'none';
+
+    let populated = false;
+    toggle.addEventListener('click', () => {
+      const isOpen = detail.style.display !== 'none';
+      detail.style.display = isOpen ? 'none' : 'block';
+      toggle.textContent = isOpen ? '▶' : '▼';
+      if (!populated) {
+        populated = true;
+        this.populateDetail(detail, value);
+      }
+    });
+
+    wrapper.appendChild(toggle);
+    wrapper.appendChild(preview);
+    wrapper.appendChild(detail);
+    return wrapper;
+  }
+
+  getPreview(value, kind) {
+    if (kind === 'array') {
+      if (value.length <= 5) {
+        const items = value.map((v) => this.formatValue(v)).join(', ');
+        return `(${value.length}) [${items}]`;
+      }
+      return `Array(${value.length})`;
+    }
+    const keys = Object.keys(value);
+    if (keys.length <= 3) {
+      const items = keys
+        .map((k) => `${k}: ${this.formatValue(value[k])}`)
+        .join(', ');
+      return `{${items}}`;
+    }
+    const constructor = value.constructor?.name;
+    return constructor && constructor !== 'Object'
+      ? `${constructor} {…}`
+      : `{…} (${keys.length} keys)`;
+  }
+
+  populateDetail(container, value) {
+    const entries = Array.isArray(value)
+      ? value.map((v, i) => [String(i), v])
+      : Object.entries(value);
+
+    entries.forEach(([key, val]) => {
+      const row = document.createElement('div');
+      row.className = 'console-inspector-row';
+
+      const keySpan = document.createElement('span');
+      keySpan.className = 'console-inspector-key';
+      keySpan.textContent = `${key}: `;
+      row.appendChild(keySpan);
+
+      row.appendChild(this.createValueNode(val));
+      container.appendChild(row);
+    });
+
+    if (Array.isArray(value)) {
+      const lengthRow = document.createElement('div');
+      lengthRow.className = 'console-inspector-row';
+      const kSpan = document.createElement('span');
+      kSpan.className = 'console-inspector-key console-inspector-proto';
+      kSpan.textContent = 'length: ';
+      lengthRow.appendChild(kSpan);
+      lengthRow.appendChild(
+        this.createPrimitiveNode(String(value.length), 'number'),
+      );
+      container.appendChild(lengthRow);
+    }
+  }
+
+  createGroupElement(item) {
+    const group = document.createElement('div');
+    group.className = 'console-group';
+
+    const header = document.createElement('div');
+    header.className = 'console-group-header';
+
+    const toggle = document.createElement('span');
+    toggle.className = 'console-group-toggle';
+    const collapsed = item.type === 'group-collapsed';
+    toggle.textContent = collapsed ? '▶' : '▼';
+
+    const label = document.createElement('span');
+    label.textContent = item.content.join(' ');
+
+    header.appendChild(toggle);
+    header.appendChild(label);
+
+    const content = document.createElement('div');
+    content.className = 'console-group-content';
+    content.style.display = collapsed ? 'none' : 'block';
+
+    header.addEventListener('click', () => {
+      const isOpen = content.style.display !== 'none';
+      content.style.display = isOpen ? 'none' : 'block';
+      toggle.textContent = isOpen ? '▶' : '▼';
+    });
+
+    group.appendChild(header);
+    group.appendChild(content);
+    return group;
+  }
+
+  createTableElement(data, columns) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'console-table-wrapper';
+
+    if (!data || typeof data !== 'object') {
+      wrapper.textContent = String(data);
+      return wrapper;
+    }
+
+    const table = document.createElement('table');
+    table.className = 'console-table';
+
+    const rows = Array.isArray(data) ? data : Object.values(data);
+    const keys = Array.isArray(data) ? null : Object.keys(data);
+
+    if (rows.length === 0) {
+      wrapper.textContent = 'Empty';
+      return wrapper;
+    }
+
+    const firstRow = rows[0];
+    const isObjectRows = typeof firstRow === 'object' && firstRow !== null;
+
+    let colNames;
+    if (isObjectRows) {
+      colNames = columns || Object.keys(firstRow);
+    } else {
+      colNames = ['Value'];
+    }
+
+    const thead = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    const indexTh = document.createElement('th');
+    indexTh.textContent = '(index)';
+    headerRow.appendChild(indexTh);
+    colNames.forEach((col) => {
+      const th = document.createElement('th');
+      th.textContent = col;
+      headerRow.appendChild(th);
+    });
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    rows.forEach((row, i) => {
+      const tr = document.createElement('tr');
+      const indexTd = document.createElement('td');
+      indexTd.textContent = keys ? keys[i] : i;
+      tr.appendChild(indexTd);
+
+      if (isObjectRows) {
+        colNames.forEach((col) => {
+          const td = document.createElement('td');
+          td.textContent = this.formatValue(row[col]);
+          tr.appendChild(td);
+        });
+      } else {
+        const td = document.createElement('td');
+        td.textContent = this.formatValue(row);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrapper.appendChild(table);
+    return wrapper;
   }
 
   updateExecutionTime(time) {
@@ -549,7 +915,7 @@ JS Console Commands:
     this.loopProtectionEnabled = enabled;
     if (!silent) {
       this.addOutput('info', [
-        `Loop protection ${enabled ? 'enabled' : 'disabled'} ⚡`,
+        `Loop protection ${enabled ? 'enabled' : 'disabled'}`,
       ]);
     }
     return this.loopProtectionEnabled;

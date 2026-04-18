@@ -12,161 +12,140 @@ class HTMLRenderer {
   }
 
   setupRenderFrame() {
-    // Set initial background to match theme
-    const isDarkTheme = document.body.classList.contains('dark-theme');
-    this.renderFrame.style.backgroundColor = isDarkTheme
-      ? '#161b22'
-      : '#ffffff';
     this.updateFrame();
   }
 
-  buildCompleteDocument() {
-    // Get current theme for proper background color
-    const isDarkTheme = document.body.classList.contains('dark-theme');
-    const bgColor = isDarkTheme ? '#161b22' : '#ffffff';
-    const textColor = isDarkTheme ? '#e6edf3' : '#333333';
+  /**
+   * Build the complete iframe document.
+   * When called with a pipeline payload ({ html, css, js, importMap, errors })
+   * it uses that data directly. Otherwise falls back to the legacy content properties.
+   */
+  buildCompleteDocument(payload = null) {
+    const htmlContent = payload ? payload.html : this.htmlContent;
+    const cssContent = payload ? payload.css : this.cssContent;
+    const jsContent = payload ? payload.js : this.jsContent;
+    const importMap = payload ? payload.importMap : null;
+    const pipelineErrors = payload ? payload.errors || [] : [];
 
-    // Combine all CSS (built-in + custom + user CSS)
     const allStyles = `
-            /* Base styles for better rendering */
-            html {
-                height: 100%;
-            }
-           body {
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                margin: 0;
-                padding: 0;
-                min-height: 100%;
-                line-height: 1.6;
-                color: ${textColor};
-                background-color: ${bgColor};
-            }
-            * {
-                box-sizing: border-box;
-            }
-            
-            /* Unified scrollbar styling to match main app */
-            ::-webkit-scrollbar {
-                width: 8px;
-                height: 8px;
-            }
-            
-            ::-webkit-scrollbar-track {
-                background: ${isDarkTheme ? '#2d2d30' : '#f1f1f1'};
-            }
-            
-            ::-webkit-scrollbar-thumb {
-                background: ${isDarkTheme ? '#555' : '#c1c1c1'};
-                border-radius: 4px;
-            }
-            
-            ::-webkit-scrollbar-thumb:hover {
-                background: ${isDarkTheme ? '#666' : '#a8a8a8'};
-            }
-            
+            *, *::before, *::after { box-sizing: border-box; }
             ${this.customStyles.join('\n')}
-            ${this.cssContent}
+            ${cssContent}
         `;
 
-    // Combine all JavaScript with console overrides
-    const allScripts = `
-            // Inject console overrides to capture output from iframe using postMessage
+    const consoleProxy = `
             (function() {
-                // Safe way to communicate with parent using postMessage
-                function sendToParentConsole(type, args) {
+                function sendToParent(type, args) {
                     try {
                         window.parent.postMessage({
-                            type: 'console',
-                            method: type,
+                            type: 'console', method: type,
                             args: Array.from(args).map(arg => {
-                                // Safely serialize arguments
                                 if (typeof arg === 'object' && arg !== null) {
-                                    try {
-                                        return JSON.stringify(arg);
-                                    } catch (e) {
-                                        return '[Object]';
-                                    }
+                                    try { return JSON.stringify(arg); } catch(e) { return '[Object]'; }
                                 }
                                 return arg;
                             })
                         }, '*');
-                    } catch (e) {
-                        // Fallback - just use original console
-                    }
+                    } catch(e) {}
                 }
-                
-                // Override console methods to send output to parent console
-                console.log = (...args) => {
-                    sendToParentConsole('log', args);
-                };
-                
-                console.error = (...args) => {
-                    sendToParentConsole('error', args);
-                };
-                
-                console.warn = (...args) => {
-                    sendToParentConsole('warn', args);
-                };
-                
-                console.info = (...args) => {
-                    sendToParentConsole('info', args);
-                };
-            })();
-            
-            ${this.customScripts.join('\n')}
-            ${this.jsContent}
-        `;
+                ['log','error','warn','info'].forEach(m => {
+                    console[m] = (...args) => sendToParent(m, args);
+                });
 
-    // Build complete HTML document
-    return `
-<!DOCTYPE html>
+                // REPL: execute commands sent from parent in this sandbox context
+                window.addEventListener('message', function(ev) {
+                    if (!ev.data || ev.data.type !== 'repl') return;
+                    var id = ev.data.id;
+                    var code = ev.data.code;
+                    var result, isError = false;
+                    try {
+                        try { result = (0, eval)('(' + code + ')'); }
+                        catch (_) { result = (0, eval)(code); }
+                    } catch (err) {
+                        result = err.message;
+                        isError = true;
+                    }
+                    var payload = { type: 'repl-result', id: id, isError: isError };
+                    try {
+                        if (result === undefined) {
+                            payload.kind = 'undefined';
+                        } else if (result === null) {
+                            payload.kind = 'null'; payload.value = null;
+                        } else if (typeof result === 'object') {
+                            payload.kind = 'object';
+                            try { payload.value = JSON.stringify(result); }
+                            catch(_) { payload.value = '[Object]'; }
+                        } else {
+                            payload.kind = typeof result; payload.value = result;
+                        }
+                    } catch(_) {
+                        payload.kind = 'object'; payload.value = '[Object]';
+                    }
+                    window.parent.postMessage(payload, '*');
+                });
+            })();`;
+
+    // Show build errors inline in the preview
+    const errorBanner =
+      pipelineErrors.length > 0
+        ? pipelineErrors
+            .map(
+              (e) =>
+                `<div role="alert" style="background:#ffe6e6;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;font-family:monospace;">
+            <strong>Build error in ${e.path}:</strong><br>${e.message.replace(/</g, '&lt;')}
+          </div>`,
+            )
+            .join('')
+        : '';
+
+    const importMapTag = importMap
+      ? `<script type="importmap">\n${JSON.stringify(importMap, null, 2)}\n</script>`
+      : '';
+
+    // Use type="module" so ES imports inside user JS work
+    const userScriptTag =
+      jsContent || this.customScripts.length
+        ? `<script>
+window.addEventListener('error', function(event) {
+    const msg = event.error ? event.error.message : event.message;
+    console.error('Script error: ' + msg);
+    const d = document.createElement('div');
+    d.role = 'alert';
+    d.style = 'background:#ffe6e6;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;';
+    d.innerHTML = '<strong>JavaScript Error:</strong> ' + (msg || '').replace(/</g,'&lt;');
+    document.body.appendChild(d);
+});
+</script>
+<script type="module">
+${this.customScripts.join('\n')}
+${jsContent}
+</script>`
+        : '';
+
+    return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rendered Page</title>
-    <style>
-        ${allStyles}
-    </style>
+    <title>Preview</title>
+    ${importMapTag}
+    <style>${allStyles}</style>
+    <script>${consoleProxy}</script>
 </head>
 <body>
-    ${
-      this.htmlContent ||
-      '<p><em>No HTML content yet. Switch to HTML mode and add some content!</em></p>'
-    }
-    <script>
-        try {
-            ${allScripts}
-        } catch (error) {
-            console.error('Script execution error:', error);
-            // Escape the error message to prevent XSS
-            const escapedMessage = error.message
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-            document.body.insertAdjacentHTML('beforeend', 
-                '<div role="alert" style="background: #ffe6e6; border: 1px solid #ff6b6b; padding: 10px; margin: 10px 0; border-radius: 4px;">' +
-                '<strong>JavaScript Error:</strong> ' + escapedMessage + 
-                '</div>'
-            );
-        }
-    </script>
+    ${errorBanner}
+    ${htmlContent || '<p><em>No HTML content. Switch to index.html and add some markup.</em></p>'}
+    ${userScriptTag}
 </body>
 </html>`;
   }
 
-  updateFrame() {
-    const completeDocument = this.buildCompleteDocument();
+  updateFrame(payload = null) {
+    const completeDocument = this.buildCompleteDocument(payload);
 
-    // Only update if content has actually changed to prevent flashing
     if (completeDocument !== this.lastRenderedContent) {
-      // Use data URL to prevent white flash that occurs with srcdoc
       const dataUrl =
         'data:text/html;charset=utf-8,' + encodeURIComponent(completeDocument);
-
-      // Use requestAnimationFrame for smoother updates
       requestAnimationFrame(() => {
         this.renderFrame.src = dataUrl;
         this.lastRenderedContent = completeDocument;
@@ -342,6 +321,3 @@ window.render = {
   css: (css) => window.htmlRenderer.setCSS(css),
   js: (js) => window.htmlRenderer.setJS(js),
 };
-
-// Global instance - Initialize the HTML renderer
-window.htmlRenderer = new HTMLRenderer();

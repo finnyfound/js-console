@@ -281,7 +281,7 @@ class AutocompleteManager {
         e.preventDefault();
         this.selectedIndex = Math.min(
           this.selectedIndex + 1,
-          this.items.length - 1
+          this.items.length - 1,
         );
         this.updateSelection();
         break;
@@ -518,10 +518,7 @@ class AutocompleteManager {
   }
 
   positionDropdown() {
-    const inputRect = this.input.getBoundingClientRect();
-    this.dropdown.style.top = inputRect.bottom + window.scrollY + 'px';
-    this.dropdown.style.left = inputRect.left + 'px';
-    this.dropdown.style.minWidth = inputRect.width + 'px';
+    // Positioning handled by CSS (absolute, bottom: 100% relative to .console-repl)
   }
 }
 
