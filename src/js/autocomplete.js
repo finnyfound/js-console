@@ -516,10 +516,6 @@ class AutocompleteManager {
     this.isVisible = false;
     this.selectedIndex = -1;
   }
-
-  positionDropdown() {
-    // Positioning handled by CSS (absolute, bottom: 100% relative to .console-repl)
-  }
 }
 
 // Export for use in main app

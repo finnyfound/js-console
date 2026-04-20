@@ -1077,7 +1077,6 @@ class JSConsoleApp {
     this.isDarkTheme =
       JSConsoleApp.PALETTES[this.currentPalette]?.type === 'dark';
 
-    // We now use openFile instead of currentLanguage
     this.currentFile =
       this.stateManager.getState('session.openFile') || 'script.js';
 
@@ -1085,6 +1084,10 @@ class JSConsoleApp {
     this.isSwitchingTabs = false; // Flag to prevent execution during tab switches
     this.collapsedFolders = new Set();
     this._replCallbacks = new Map(); // Pending REPL result callbacks keyed by id
+    this._scrollRevealIntent = 0;
+    this._scrollRevealResetTimer = null;
+    this._scrollRevealTouchY = null;
+    this._scrollRevealBound = false;
 
     // Loop protection always starts enabled by default (no persistence)
     // The console engine constructor already sets this to true
@@ -1164,6 +1167,7 @@ class JSConsoleApp {
     this.setupToolbarMore();
     this.setupPalettePicker();
     this.setupDragDrop();
+    this.setupIntentionalScrollReveal();
     this.checkEmbedMode();
     this.showWelcomeMessage();
     this.setupHeaderControls();
@@ -2883,6 +2887,215 @@ class JSConsoleApp {
     };
 
     setTimeout(dismiss, duration);
+  }
+
+  setupIntentionalScrollReveal() {
+    const appContainer = document.querySelector('.app-container');
+    if (!appContainer || this._scrollRevealBound) return;
+    this._scrollRevealBound = true;
+
+    const SECTION_IDS = ['file-sidebar', 'editor-section', 'output-section'];
+
+    const findContainingSection = (target) => {
+      let el = target instanceof Element ? target : null;
+      while (el && el !== appContainer) {
+        if (SECTION_IDS.includes(el.id)) return el;
+        el = el.parentElement;
+      }
+      return null;
+    };
+
+    const hasScrollableAncestor = (target, deltaY) => {
+      let el = target instanceof Element ? target : null;
+      while (el && el !== appContainer) {
+        const { overflowY } = window.getComputedStyle(el);
+        const isScrollable =
+          /(auto|scroll|overlay)/.test(overflowY) &&
+          el.scrollHeight > el.clientHeight + 1;
+
+        if (isScrollable) {
+          const atTop = el.scrollTop <= 0;
+          const atBottom =
+            el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+          if ((deltaY < 0 && !atTop) || (deltaY > 0 && !atBottom)) return true;
+        }
+
+        el = el.parentElement;
+      }
+      return false;
+    };
+
+    const hasScrollableInSection = (target, deltaY) => {
+      const section = findContainingSection(target);
+      if (!section) return false;
+      for (const desc of section.querySelectorAll('*')) {
+        const { overflowY } = window.getComputedStyle(desc);
+        if (
+          /(auto|scroll|overlay)/.test(overflowY) &&
+          desc.scrollHeight > desc.clientHeight + 1
+        ) {
+          const atTop = desc.scrollTop <= 0;
+          const atBottom =
+            desc.scrollTop + desc.clientHeight >= desc.scrollHeight - 1;
+          if ((deltaY < 0 && !atTop) || (deltaY > 0 && !atBottom)) return true;
+        }
+      }
+      return false;
+    };
+
+    const canMonacoScrollInDirection = (target, deltaY) => {
+      if (!this.editor) return false;
+      const section = findContainingSection(target);
+      if (!section || section.id !== 'editor-section') return false;
+      const scrollTop = this.editor.getScrollTop();
+      const scrollHeight = this.editor.getScrollHeight();
+      const layoutHeight = this.editor.getLayoutInfo().height;
+      if (deltaY > 0) return scrollTop + layoutHeight < scrollHeight - 1;
+      if (deltaY < 0) return scrollTop > 0;
+      return false;
+    };
+
+    const innerWillHandle = (target, deltaY) =>
+      hasScrollableAncestor(target, deltaY) ||
+      canMonacoScrollInDirection(target, deltaY);
+
+    const zoneHasRoomToScroll = (target, deltaY) =>
+      innerWillHandle(target, deltaY) || hasScrollableInSection(target, deltaY);
+
+    const isInsideAppContainer = (target) => {
+      let el = target instanceof Element ? target : null;
+      while (el) {
+        if (el === appContainer) return true;
+        el = el.parentElement;
+      }
+      return false;
+    };
+
+    const resetReveal = () => {
+      clearTimeout(this._scrollRevealResetTimer);
+      this._scrollRevealIntent = 0;
+      appContainer.style.setProperty('--page-reveal-offset', '0px');
+    };
+
+    const armReveal = (deltaY) => {
+      this._scrollRevealIntent = Math.min(
+        180,
+        this._scrollRevealIntent + Math.min(Math.abs(deltaY), 48),
+      );
+
+      const offset = Math.min(18, this._scrollRevealIntent * 0.12);
+      appContainer.style.setProperty('--page-reveal-offset', `${offset}px`);
+
+      clearTimeout(this._scrollRevealResetTimer);
+      if (this._scrollRevealIntent >= 140) {
+        resetReveal();
+        window.scrollTo({
+          top: appContainer.offsetHeight - 8,
+          behavior: 'smooth',
+        });
+        this.updateStatus('Showing details section');
+        return;
+      }
+
+      this._scrollRevealResetTimer = setTimeout(resetReveal, 140);
+    };
+
+    window.addEventListener(
+      'wheel',
+      (event) => {
+        if (!isInsideAppContainer(event.target) || !event.deltaY) return;
+
+        if (window.scrollY > 8) {
+          event.preventDefault();
+          event.stopPropagation();
+          window.scrollBy({ top: event.deltaY, left: 0, behavior: 'auto' });
+          return;
+        }
+
+        if (innerWillHandle(event.target, event.deltaY)) {
+          resetReveal();
+          return;
+        }
+
+        if (
+          event.deltaY > 0 &&
+          hasScrollableInSection(event.target, event.deltaY)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          resetReveal();
+          return;
+        }
+
+        if (event.deltaY > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          armReveal(event.deltaY);
+        } else {
+          resetReveal();
+        }
+      },
+      { passive: false, capture: true },
+    );
+
+    window.addEventListener(
+      'touchstart',
+      (event) => {
+        if (!isInsideAppContainer(event.target)) return;
+        this._scrollRevealTouchY = event.touches?.[0]?.clientY ?? null;
+      },
+      { passive: true, capture: true },
+    );
+
+    window.addEventListener(
+      'touchmove',
+      (event) => {
+        if (
+          !isInsideAppContainer(event.target) ||
+          this._scrollRevealTouchY == null
+        )
+          return;
+
+        const currentY =
+          event.touches?.[0]?.clientY ?? this._scrollRevealTouchY;
+        const deltaY = this._scrollRevealTouchY - currentY;
+        this._scrollRevealTouchY = currentY;
+
+        if (window.scrollY > 8) {
+          event.preventDefault();
+          event.stopPropagation();
+          window.scrollBy({ top: deltaY, left: 0, behavior: 'auto' });
+          return;
+        }
+
+        if (innerWillHandle(event.target, deltaY)) {
+          resetReveal();
+          return;
+        }
+
+        if (deltaY > 0 && hasScrollableInSection(event.target, deltaY)) {
+          event.preventDefault();
+          event.stopPropagation();
+          resetReveal();
+          return;
+        }
+
+        if (deltaY > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          armReveal(deltaY);
+        } else {
+          resetReveal();
+        }
+      },
+      { passive: false, capture: true },
+    );
+
+    window.addEventListener('touchend', resetReveal, {
+      passive: true,
+      capture: true,
+    });
+    window.addEventListener('mouseleave', resetReveal, { capture: true });
   }
 
   showWelcomeMessage() {

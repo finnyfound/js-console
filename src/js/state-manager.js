@@ -4,7 +4,7 @@
  */
 class StateManager {
   // Schema version for state migration
-  static STATE_VERSION = '2.2.0'; // Bumped to force revert to vanilla
+  static STATE_VERSION = '2.2.0';
 
   // Storage keys configuration
   static STORAGE_KEYS = {

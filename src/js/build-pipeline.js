@@ -1,5 +1,5 @@
 /**
- * Build Pipeline — Phase 1.3 / Phase 3
+ * Build Pipeline
  *
  * Processes the VFS files before injecting into the iframe.
  * Responsibilities:
@@ -304,7 +304,7 @@ createApp(_component).mount('#app');`;
     if (loads.length > 0) await Promise.all(loads);
   }
 
-  // ------------------------------------------ import-map resolution (Phase 3.2)
+  // ------------------------------------------ import-map resolution
 
   /**
    * Scan JS/TS code for bare specifier imports and build an importmap
