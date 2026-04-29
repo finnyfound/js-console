@@ -283,31 +283,16 @@ JS Console Commands:
     this.context.document = document;
     this.context.window = window;
 
-    try {
-      // Execute with timeout protection
-      const startTime = Date.now();
-      const maxExecutionTime = 5000; // 5 seconds max
-
-      // Wrap in async IIFE to support top-level await; catch async errors via the engine
-      const wrappedCode = `(async () => { ${safeCode} })().catch(__asyncErrorHandler)`;
-      const func = new Function(
-        ...Object.keys(this.context),
-        '__asyncErrorHandler',
-        wrappedCode,
-      );
-      const result = func(...Object.values(this.context), (err) =>
-        this.displayDetailedError(err),
-      );
-
-      // Check if execution took too long
-      if (Date.now() - startTime > maxExecutionTime) {
-        throw new Error('🛑 Execution timeout: Code took too long to execute');
-      }
-
-      return result;
-    } catch (error) {
-      throw error;
-    }
+    // Wrap in async IIFE to support top-level await; catch async errors via the engine
+    const wrappedCode = `(async () => { ${safeCode} })().catch(__asyncErrorHandler)`;
+    const func = new Function(
+      ...Object.keys(this.context),
+      '__asyncErrorHandler',
+      wrappedCode,
+    );
+    return func(...Object.values(this.context), (err) =>
+      this.displayDetailedError(err),
+    );
   }
 
   executeHTML(code) {
@@ -355,31 +340,6 @@ JS Console Commands:
       document.head.appendChild(styleElement);
     } catch (error) {
       this.addOutput('error', [`CSS Application Error: ${error.message}`]);
-    }
-  }
-
-  extractDefinitions(code) {
-    // Simple regex patterns to extract variable and function definitions
-    const varPattern = /(?:var|let|const)\s+(\w+)/g;
-    const funcPattern = /function\s+(\w+)/g;
-    const arrowFuncPattern =
-      /(?:var|let|const)\s+(\w+)\s*=\s*(?:\([^)]*\)|[^=])\s*=>/g;
-
-    let match;
-
-    // Extract variable declarations
-    while ((match = varPattern.exec(code)) !== null) {
-      this.variables.set(match[1], 'variable');
-    }
-
-    // Extract function declarations
-    while ((match = funcPattern.exec(code)) !== null) {
-      this.functions.set(match[1], 'function');
-    }
-
-    // Extract arrow function assignments
-    while ((match = arrowFuncPattern.exec(code)) !== null) {
-      this.functions.set(match[1], 'arrow function');
     }
   }
 

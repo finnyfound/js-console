@@ -285,6 +285,9 @@ p {
    * Save state to localStorage
    */
   saveState(immediate = false) {
+    // Mark state as dirty; cleared once a write actually completes
+    this._dirty = true;
+
     if (!immediate && this.autoSaveTimeout) {
       clearTimeout(this.autoSaveTimeout);
     }
@@ -296,6 +299,7 @@ p {
           StateManager.STORAGE_KEYS.appState,
           JSON.stringify(this.state),
         );
+        this._dirty = false;
         this.notifySubscribers('state:saved', {
           timestamp: this.state.session.lastSaved,
         });
@@ -321,9 +325,10 @@ p {
       this.saveState(true);
     });
 
-    // Save state periodically
+    // Periodic safety-net save (mainly for mobile where beforeunload is unreliable).
+    // Only writes if state has been mutated since the last successful save.
     setInterval(() => {
-      if (this.state.session.autoSaveEnabled) {
+      if (this.state.session.autoSaveEnabled && this._dirty) {
         this.saveState(true);
       }
     }, 30000); // Every 30 seconds

@@ -54,6 +54,7 @@ class HTMLRenderer {
 
                 // REPL: execute commands sent from parent in this sandbox context
                 window.addEventListener('message', function(ev) {
+                    if (ev.source !== window.parent) return;
                     if (!ev.data || ev.data.type !== 'repl') return;
                     var id = ev.data.id;
                     var code = ev.data.code;

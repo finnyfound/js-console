@@ -1408,8 +1408,13 @@ class JSConsoleApp {
     window.addEventListener('message', (event) => {
       if (!event.data) return;
 
+      // Only trust messages from our preview iframe; ignore embedders, popups, etc.
+      const iframe = this.htmlRenderer?.renderFrame;
+      if (!iframe || event.source !== iframe.contentWindow) return;
+
       if (event.data.type === 'console') {
         const { method, args } = event.data;
+        if (!Array.isArray(args)) return;
         if (
           this.consoleEngine &&
           typeof this.consoleEngine.addOutput === 'function'

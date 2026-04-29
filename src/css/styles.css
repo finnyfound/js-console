@@ -562,12 +562,14 @@ body {
 
 /* Header divider */
 
+/* Loop protection ON state */
 .icon-btn.icon-btn--active {
-  color: var(--accent);
+  color: var(--success);
 }
 
 .icon-btn.icon-btn--active:hover {
   background-color: var(--bg-hover);
+  color: var(--success-hover);
 }
 
 /* Loop protection OFF state */
@@ -577,6 +579,7 @@ body {
 
 .icon-btn.icon-btn--inactive:hover {
   background-color: var(--bg-hover);
+  color: var(--danger-hover);
 }
 
 /* Main content */
