@@ -35,21 +35,143 @@ class HTMLRenderer {
 
     const consoleProxy = `
             (function() {
-                function sendToParent(type, args) {
+                // Serialize a single console argument for transport across the
+                // iframe boundary. The parent expects strings or JSON-encoded
+                // objects (see app.js message handler). Errors are converted to
+                // their message text so stack traces survive the trip.
+                function serializeArg(arg) {
+                    if (arg === undefined) return 'undefined';
+                    if (arg === null) return null;
+                    if (arg instanceof Error) {
+                        return arg.stack || (arg.name + ': ' + arg.message);
+                    }
+                    if (typeof arg === 'function') {
+                        return arg.toString();
+                    }
+                    if (typeof arg === 'object') {
+                        try { return JSON.stringify(arg); } catch (e) { return '[Object]'; }
+                    }
+                    return arg;
+                }
+
+                function sendToParent(method, args) {
                     try {
                         window.parent.postMessage({
-                            type: 'console', method: type,
-                            args: Array.from(args).map(arg => {
-                                if (typeof arg === 'object' && arg !== null) {
-                                    try { return JSON.stringify(arg); } catch(e) { return '[Object]'; }
-                                }
-                                return arg;
-                            })
+                            type: 'console',
+                            method: method,
+                            args: Array.prototype.slice.call(args).map(serializeArg)
                         }, '*');
-                    } catch(e) {}
+                    } catch (e) {}
                 }
-                ['log','error','warn','info'].forEach(m => {
-                    console[m] = (...args) => sendToParent(m, args);
+
+                function sendRaw(method, argsArray) {
+                    try {
+                        window.parent.postMessage({
+                            type: 'console',
+                            method: method,
+                            args: argsArray.map(serializeArg)
+                        }, '*');
+                    } catch (e) {}
+                }
+
+                // Basic level methods: forward verbatim.
+                ['log', 'error', 'warn', 'info'].forEach(function(m) {
+                    console[m] = function() { sendToParent(m, arguments); };
+                });
+
+                // console.table(data, columns) — parent renderer expects
+                // type 'table' with args [data, columns].
+                console.table = function(data, columns) {
+                    sendRaw('table', [data, columns]);
+                };
+
+                // console.dir(obj) — parent renders as expandable.
+                console.dir = function(obj) {
+                    sendRaw('dir', [obj]);
+                };
+
+                // console.clear() — parent clears its output buffer.
+                console.clear = function() {
+                    try {
+                        window.parent.postMessage({ type: 'console', method: 'clear', args: [] }, '*');
+                    } catch (e) {}
+                };
+
+                // Grouping — map to renderer-canonical type names.
+                console.group = function() {
+                    sendToParent('group-start', arguments.length ? arguments : ['console.group']);
+                };
+                console.groupCollapsed = function() {
+                    sendToParent('group-collapsed', arguments.length ? arguments : ['console.groupCollapsed']);
+                };
+                console.groupEnd = function() {
+                    sendRaw('group-end', []);
+                };
+
+                // Timers — keep state inside the iframe so the math is local
+                // and accurate; only forward the resolved string to parent.
+                var __timers = Object.create(null);
+                console.time = function(label) {
+                    label = label === undefined ? 'default' : String(label);
+                    __timers[label] = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+                };
+                console.timeEnd = function(label) {
+                    label = label === undefined ? 'default' : String(label);
+                    if (!(label in __timers)) {
+                        sendRaw('warn', ["Timer '" + label + "' does not exist"]);
+                        return;
+                    }
+                    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+                    var elapsed = now - __timers[label];
+                    delete __timers[label];
+                    sendRaw('log', [label + ': ' + elapsed.toFixed(3) + 'ms']);
+                };
+                console.timeLog = function(label) {
+                    label = label === undefined ? 'default' : String(label);
+                    if (!(label in __timers)) {
+                        sendRaw('warn', ["Timer '" + label + "' does not exist"]);
+                        return;
+                    }
+                    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+                    var elapsed = now - __timers[label];
+                    sendRaw('log', [label + ': ' + elapsed.toFixed(3) + 'ms']);
+                };
+
+                // Counters — also iframe-local.
+                var __counters = Object.create(null);
+                console.count = function(label) {
+                    label = label === undefined ? 'default' : String(label);
+                    __counters[label] = (__counters[label] || 0) + 1;
+                    sendRaw('log', [label + ': ' + __counters[label]]);
+                };
+                console.countReset = function(label) {
+                    label = label === undefined ? 'default' : String(label);
+                    __counters[label] = 0;
+                };
+
+                // Assertions — only forward when the assertion fails.
+                console.assert = function(condition) {
+                    if (condition) return;
+                    var rest = Array.prototype.slice.call(arguments, 1);
+                    var msg = rest.length
+                        ? rest.map(function(a) {
+                            try { return typeof a === 'object' ? JSON.stringify(a) : String(a); }
+                            catch (e) { return '[Object]'; }
+                        }).join(' ')
+                        : '';
+                    sendRaw('error', ['Assertion failed: ' + msg]);
+                };
+
+                // Unhandled promise rejections become console errors so they
+                // surface in the parent panel just like sync throws.
+                window.addEventListener('unhandledrejection', function(ev) {
+                    var reason = ev.reason;
+                    var msg = (reason && reason.stack)
+                        ? reason.stack
+                        : (reason && reason.message)
+                            ? reason.message
+                            : String(reason);
+                    sendRaw('error', ['Unhandled promise rejection: ' + msg]);
                 });
 
                 // REPL: execute commands sent from parent in this sandbox context
@@ -123,6 +245,17 @@ ${jsContent}
 </script>`
         : '';
 
+    // Helpers injected into the iframe global scope before user code runs.
+    // Keep this list minimal — these are the only helpers user code may call.
+    const helperBootstrap = `
+            (function() {
+                window.$ = function(selector) { return document.querySelector(selector); };
+                window.$$ = function(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
+                window.help = function() {
+                    console.log('JS Console helpers:\\n  $(sel)  — querySelector\\n  $$(sel) — querySelectorAll (array)\\n  console.* — log / table / group / time / count / assert / dir / clear');
+                };
+            })();`;
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -132,6 +265,7 @@ ${jsContent}
     ${importMapTag}
     <style>${allStyles}</style>
     <script>${consoleProxy}</script>
+    <script>${helperBootstrap}</script>
 </head>
 <body>
     ${errorBanner}

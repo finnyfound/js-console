@@ -512,9 +512,12 @@ createApp(_component).mount('#app');`;
    * Process a VFS files array and return a render payload ready for HTMLRenderer.
    *
    * @param {Array<{path, language, content}>} files
+   * @param {{ loopProtection?: boolean }} [options]
    * @returns {{ html, css, js, importMap, errors }}
    */
-  process(files) {
+  process(files, options = {}) {
+    const { loopProtection = false } = options;
+
     const executableLanguages = [
       'javascript',
       'jsx',
@@ -526,6 +529,19 @@ createApp(_component).mount('#app');`;
       'vue',
       'solid-jsx',
     ];
+
+    // Languages eligible for loop-safety injection. Skip framework-compiler
+    // outputs (svelte/vue) — their generated code embeds runtime helpers that
+    // a regex-based rewriter would corrupt.
+    const loopSafetyLanguages = new Set([
+      'javascript',
+      'jsx',
+      'typescript',
+      'tsx',
+      'preact-jsx',
+      'lit',
+      'solid-jsx',
+    ]);
 
     let html = '';
     let css = '';
@@ -544,13 +560,21 @@ createApp(_component).mount('#app');`;
         continue;
       }
 
+      let finalCode = code;
+      if (loopProtection && loopSafetyLanguages.has(file.language)) {
+        finalCode = BuildPipeline.applyLoopSafety(finalCode);
+      }
+
       if (file.language === 'html') {
-        html = code;
+        html = finalCode;
       } else if (file.language === 'css') {
-        css = code;
+        css = finalCode;
       } else if (executableLanguages.includes(file.language)) {
-        transpiledCodeFiles.push({ language: file.language, content: code });
-        jsFiles.push({ path: file.path, code });
+        transpiledCodeFiles.push({
+          language: file.language,
+          content: finalCode,
+        });
+        jsFiles.push({ path: file.path, code: finalCode });
       }
       // Non-executable languages (markdown, plaintext) are intentionally skipped
     }
@@ -562,6 +586,84 @@ createApp(_component).mount('#app');`;
     const importMap = this.buildImportMap(transpiledCodeFiles);
 
     return { html, css, js, importMap, errors };
+  }
+
+  /**
+   * Inject runtime loop-safety guards into JavaScript-like source.
+   *
+   * Rewrites loop and array-iteration patterns to call __checkLoop(), which
+   * throws a RangeError after a fixed iteration count or wall-clock budget.
+   *
+   * Known limitation: this is a regex-based transform and does not understand
+   * string literals, template literals, comments, or regex literals. Patterns
+   * that look like loops inside those constructs will be rewritten too.
+   * Replacing this with an AST transform is tracked as a separate task.
+   */
+  static applyLoopSafety(code) {
+    const maxIterations = 1500;
+    const maxTime = 3000;
+
+    const safetyPrefix = `
+      let __globalCounter = 0;
+      let __loopStartTime = Date.now();
+      const __maxIterations = ${maxIterations};
+      const __maxTime = ${maxTime};
+
+      const __checkLoop = () => {
+        __globalCounter++;
+        const currentTime = Date.now();
+
+        if (__globalCounter > __maxIterations) {
+          throw new RangeError("Potential infinite loop: exceeded " + __maxIterations + " iterations.");
+        }
+
+        if (currentTime - __loopStartTime > __maxTime) {
+          throw new Error("Loop safety: Maximum execution time (" + __maxTime + "ms) exceeded. Loop is taking too long.");
+        }
+      };
+    `;
+
+    const safeCode = code
+      .replace(/(for\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
+      .replace(/(while\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
+      .replace(/(do\s*\{)/gi, '$1 __checkLoop();')
+      .replace(/(for\s*\(\s*\w+\s+in\s+[^)]+\)\s*\{)/gi, '$1 __checkLoop();')
+      .replace(/(for\s*\(\s*\w+\s+of\s+[^)]+\)\s*\{)/gi, '$1 __checkLoop();')
+      .replace(
+        /\.forEach\s*\(\s*function\s*\([^)]*\)\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(
+        /\.forEach\s*\(\s*\([^)]*\)\s*=>\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(/\.forEach\s*\(\s*\w+\s*=>\s*\{/gi, (m) => m + ' __checkLoop();')
+      .replace(
+        /\.(map|filter|reduce|some|every|find|findIndex)\s*\(\s*function\s*\([^)]*\)\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(
+        /\.(map|filter|reduce|some|every|find|findIndex)\s*\(\s*\([^)]*\)\s*=>\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(
+        /\.(map|filter|reduce|some|every|find|findIndex)\s*\(\s*\w+\s*=>\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(
+        /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*function\s*\([^)]*\)\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(
+        /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*\([^)]*\)\s*=>\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      )
+      .replace(
+        /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*\w+\s*=>\s*\{/gi,
+        (m) => m + ' __checkLoop();',
+      );
+
+    return safetyPrefix + safeCode;
   }
 }
 

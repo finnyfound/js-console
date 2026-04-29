@@ -1,9 +1,5 @@
 class ConsoleEngine {
   constructor() {
-    this.context = {};
-    this.history = [];
-    this.variables = new Map();
-    this.functions = new Map();
     this.commandHistory = [];
     this.historyIndex = -1;
     this.output = [];
@@ -20,7 +16,6 @@ class ConsoleEngine {
     };
 
     this.setupConsoleCapture();
-    this.setupBuiltinFunctions();
   }
 
   setupConsoleCapture() {
@@ -126,46 +121,25 @@ class ConsoleEngine {
     };
   }
 
-  setupBuiltinFunctions() {
-    // Add helpful utility functions
-    this.context.help = () => {
-      console.log(`
-JS Console Commands:
-- help(): Show this help
-- clear(): Clear console output
-- vars(): Show all variables
-- funcs(): Show all functions
-- history(): Show command history
-- document: Access to DOM
-- $(): jQuery-like selector (returns first match)
-- $$(): jQuery-like selector (returns all matches)
-            `);
-    };
-
-    this.context.clear = () => {
-      this.clearOutput();
-    };
-
-    this.context.vars = () => {
-      console.log('Variables:', Object.fromEntries(this.variables));
-    };
-
-    this.context.funcs = () => {
-      console.log('Functions:', Array.from(this.functions.keys()));
-    };
-
-    this.context.history = () => {
-      console.log('Command History:', this.commandHistory);
-    };
-
-    // Simple jQuery-like selector
-    this.context.$ = (selector) => {
-      return document.querySelector(selector);
-    };
-
-    this.context.$$ = (selector) => {
-      return document.querySelectorAll(selector);
-    };
+  /**
+   * Print a help message to the console panel. Used by the header help
+   * button and the welcome banner. Independent of iframe readiness so it
+   * can be called immediately at app boot.
+   */
+  printHelp() {
+    this.addOutput('info', [
+      'JS Console — helpers available inside the preview iframe:',
+    ]);
+    this.addOutput('info', ['  $(sel)   — querySelector']);
+    this.addOutput('info', [
+      '  $$(sel)  — querySelectorAll (returned as an array)',
+    ]);
+    this.addOutput('info', [
+      '  console.* — log, table, group, time, count, assert, dir, clear',
+    ]);
+    this.addOutput('info', [
+      'Tip: code runs inside a sandboxed iframe — window.location.href is the preview URL.',
+    ]);
   }
 
   addOutput(type, args) {
@@ -214,134 +188,20 @@ JS Console Commands:
     return String(value);
   }
 
-  execute(code, showCommand = true, language = 'javascript') {
-    if (!code.trim()) return;
-
+  execute(code) {
+    // All execution now flows through the sandboxed iframe pipeline
+    // (see app.js::runEditorCode -> render). This stub remains only as a
+    // public-API hook for callers that may track command history; it does
+    // not evaluate code.
+    if (!code || !code.trim()) return;
     this.commandHistory.push(code);
     this.historyIndex = this.commandHistory.length;
-
-    // Only add command to output if showCommand is true (for console input)
-    if (showCommand) {
-      this.addOutput('command', [code]);
-    }
-
-    try {
-      const startTime = performance.now();
-
-      // Handle different languages
-      if (language === 'html') {
-        this.executeHTML(code);
-      } else if (language === 'css') {
-        this.executeCSS(code);
-      } else {
-        // JavaScript execution (original logic)
-        this.executeJavaScript(code);
-      }
-
-      const endTime = performance.now();
-      const executionTime = (endTime - startTime).toFixed(2);
-
-      // Update execution time in status
-      this.updateExecutionTime(executionTime);
-    } catch (error) {
-      // Enhanced error display with detailed information
-      this.displayDetailedError(error);
-    }
   }
 
-  displayDetailedError(error) {
-    // Simple, clean error display - just show the error message
-    const errorMessage = `${error.name}: ${error.message}`;
-    this.addOutput('error', [errorMessage]);
-  }
-
-  // New method to clear the rendered page and start fresh
-  clearRenderedPage() {
-    if (window.htmlRenderer) {
-      window.htmlRenderer.clear();
-      // No console message needed - just clear silently
-    }
-  }
-
-  // New method to build a complete page with HTML, CSS, and JS
-  buildPage(htmlContent, cssContent, jsContent) {
-    if (window.htmlRenderer) {
-      if (htmlContent) window.htmlRenderer.setHTML(htmlContent);
-      if (cssContent) window.htmlRenderer.setCSS(cssContent);
-      if (jsContent) window.htmlRenderer.setJS(jsContent);
-      // No console message needed - just update the renderer silently
-    }
-  }
-
-  executeJavaScript(code) {
-    // Add comprehensive loop safety protection if enabled
-    const safeCode = this.loopProtectionEnabled
-      ? this.addComprehensiveLoopSafety(code)
-      : code;
-
-    // Make sure document is available in context
-    this.context.document = document;
-    this.context.window = window;
-
-    // Wrap in async IIFE to support top-level await; catch async errors via the engine
-    const wrappedCode = `(async () => { ${safeCode} })().catch(__asyncErrorHandler)`;
-    const func = new Function(
-      ...Object.keys(this.context),
-      '__asyncErrorHandler',
-      wrappedCode,
-    );
-    return func(...Object.values(this.context), (err) =>
-      this.displayDetailedError(err),
-    );
-  }
-
-  executeHTML(code) {
-    try {
-      // Render HTML to the HTML output panel
-      if (window.htmlRenderer) {
-        window.htmlRenderer.setHTML(code);
-        // HTML/CSS should only update the renderer, not console
-      } else {
-        this.addOutput('error', ['HTML renderer not available']);
-      }
-    } catch (error) {
-      this.addOutput('error', [`HTML Error: ${error.message}`]);
-    }
-  }
-
-  executeCSS(code) {
-    try {
-      // Apply CSS styles to the HTML output
-      if (window.htmlRenderer) {
-        window.htmlRenderer.setCSS(code);
-        // HTML/CSS should only update the renderer, not console
-      } else {
-        // Fallback: create a style element
-        this.applyCSSToPage(code);
-        this.addOutput('info', ['CSS applied to page']);
-      }
-    } catch (error) {
-      this.addOutput('error', [`CSS Error: ${error.message}`]);
-    }
-  }
-
-  applyCSSToPage(css) {
-    try {
-      // Remove any existing dynamic CSS
-      const existingStyle = document.getElementById('dynamic-css');
-      if (existingStyle) {
-        existingStyle.remove();
-      }
-
-      // Create new style element
-      const styleElement = document.createElement('style');
-      styleElement.id = 'dynamic-css';
-      styleElement.textContent = css;
-      document.head.appendChild(styleElement);
-    } catch (error) {
-      this.addOutput('error', [`CSS Application Error: ${error.message}`]);
-    }
-  }
+  // executeJavaScript / executeHTML / executeCSS / applyCSSToPage /
+  // buildPage / clearRenderedPage / displayDetailedError /
+  // updateExecutionTime were removed in the unified-iframe migration.
+  // See PLAN-unified-iframe-execution.md §5.6.
 
   getAutocompleteItems() {
     const items = [];
@@ -374,21 +234,17 @@ JS Console Commands:
       items.push({ label: item, kind: 'builtin', detail: 'Built-in' });
     });
 
-    // User-defined variables
-    this.variables.forEach((type, name) => {
-      items.push({ label: name, kind: 'variable', detail: 'Variable' });
-    });
-
-    // User-defined functions
-    this.functions.forEach((type, name) => {
-      items.push({ label: name, kind: 'function', detail: 'Function' });
-    });
-
-    // Context functions
-    Object.keys(this.context).forEach((key) => {
-      if (typeof this.context[key] === 'function') {
-        items.push({ label: key, kind: 'method', detail: 'Method' });
-      }
+    // Iframe-injected helpers (see html-renderer.js helperBootstrap). These
+    // live in the preview sandbox, not in `this.context`, so add them
+    // explicitly so REPL autocomplete still surfaces them.
+    const helpers = [
+      { label: '$', detail: 'querySelector helper' },
+      { label: '$$', detail: 'querySelectorAll helper (array)' },
+      { label: 'help', detail: 'Show help message' },
+      { label: 'clear', detail: 'Clear console output' },
+    ];
+    helpers.forEach(({ label, detail }) => {
+      items.push({ label, kind: 'method', detail });
     });
 
     return items;
@@ -767,107 +623,14 @@ JS Console Commands:
   }
 
   hasInfiniteLoopRisk(code) {
-    // Check for common infinite loop patterns
+    // Heuristic only — retained because the loop-protection toggle UI may
+    // surface a hint in the future. Not used in the execution path.
     const dangerousPatterns = [
-      /while\s*\(\s*true\s*\)/i, // while(true)
-      /while\s*\(\s*1\s*\)/i, // while(1)
-      /for\s*\(\s*;[^;]*;[^)]*\)\s*\{/i, // for(;;) or for(;condition;)
-      /while\s*\(\s*[^)]*\)\s*\{(?![^}]*break)[^}]*\}/i, // while without break
-      /for\s*\([^;]*;[^;]*\+\+[^;]*;[^)]*\)/i, // for with increment that might not reach end
-      /for\s*\([^;]*;[^;]*--[^;]*;[^)]*\)/i, // for with decrement that might not reach end
+      /while\s*\(\s*true\s*\)/i,
+      /while\s*\(\s*1\s*\)/i,
+      /for\s*\(\s*;[^;]*;[^)]*\)\s*\{/i,
     ];
-
     return dangerousPatterns.some((pattern) => pattern.test(code));
-  }
-
-  addComprehensiveLoopSafety(code) {
-    const maxIterations = 1500; // Maximum loop iterations (matching your example)
-    const maxTime = 3000; // Maximum execution time per loop in ms
-
-    // Simple approach: inject safety checks into common loop patterns
-    let safeCode = code;
-
-    // Global safety variables
-    const safetyPrefix = `
-      let __globalCounter = 0;
-      let __loopStartTime = Date.now();
-      const __maxIterations = ${maxIterations};
-      const __maxTime = ${maxTime};
-      
-      const __checkLoop = () => {
-        __globalCounter++;
-        const currentTime = Date.now();
-        
-        if (__globalCounter > __maxIterations) {
-          const error = new RangeError("Potential infinite loop: exceeded " + __maxIterations + " iterations.");
-          throw error;
-        }
-        
-        if (currentTime - __loopStartTime > __maxTime) {
-          const error = new Error("Loop safety: Maximum execution time (" + __maxTime + "ms) exceeded. Loop is taking too long.");
-          throw error;
-        }
-      };
-    `;
-
-    // Inject safety checks into loops
-    safeCode = safeCode
-      // Handle for loops - add safety check after opening brace
-      .replace(/(for\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
-      // Handle while loops - add safety check after opening brace
-      .replace(/(while\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
-      // Handle do-while loops - add safety check after opening brace
-      .replace(/(do\s*\{)/gi, '$1 __checkLoop();')
-      // Handle for...in loops - add safety check after opening brace
-      .replace(/(for\s*\(\s*\w+\s+in\s+[^)]+\)\s*\{)/gi, '$1 __checkLoop();')
-      // Handle for...of loops - add safety check after opening brace
-      .replace(/(for\s*\(\s*\w+\s+of\s+[^)]+\)\s*\{)/gi, '$1 __checkLoop();')
-      // Handle Array.forEach and similar methods - inject check at start of callback
-      .replace(
-        /\.forEach\s*\(\s*function\s*\([^)]*\)\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      .replace(
-        /\.forEach\s*\(\s*\([^)]*\)\s*=>\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      .replace(
-        /\.forEach\s*\(\s*\w+\s*=>\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      // Handle Array.map, filter, reduce, etc.
-      .replace(
-        /\.(map|filter|reduce|some|every|find|findIndex)\s*\(\s*function\s*\([^)]*\)\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      .replace(
-        /\.(map|filter|reduce|some|every|find|findIndex)\s*\(\s*\([^)]*\)\s*=>\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      .replace(
-        /\.(map|filter|reduce|some|every|find|findIndex)\s*\(\s*\w+\s*=>\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      // Handle Object.keys().forEach, Object.values().forEach, Object.entries().forEach
-      .replace(
-        /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*function\s*\([^)]*\)\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      .replace(
-        /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*\([^)]*\)\s*=>\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      )
-      .replace(
-        /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*\w+\s*=>\s*\{/gi,
-        (match) => match + ' __checkLoop();',
-      );
-
-    return safetyPrefix + safeCode;
-  }
-
-  addLoopSafety(code) {
-    // Legacy method - now redirects to comprehensive version
-    return this.addComprehensiveLoopSafety(code);
   }
 
   // Loop protection control methods

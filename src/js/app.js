@@ -1200,6 +1200,10 @@ class JSConsoleApp {
         // Store monaco reference for later use
         this.monaco = monaco;
 
+        // Configure JS/TS language services (JSX, libs, ambient types) before
+        // any model is created so completions are available on first paint.
+        this.configureMonacoLanguageServices();
+
         const files = this.stateManager.getState('files') || [];
         const currentFileObj = files.find((f) => f.path === this.currentFile);
         const initialContent = currentFileObj ? currentFileObj.content : '';
@@ -1311,6 +1315,297 @@ class JSConsoleApp {
     });
   }
 
+  /**
+   * Configure Monaco's TypeScript/JavaScript language services so users get
+   * meaningful completions for the framework starter templates.
+   *
+   * What this enables:
+   *  - JSX (preserve mode) for both .js and .ts models, so `<div/>` parses.
+   *  - ESNext target + DOM lib, NodeJs module resolution.
+   *  - Quiet diagnostics for URL imports (esm.sh) and isolated-module quirks
+   *    that don't apply in this browser-only sketchpad.
+   *  - Ambient declarations for the bare-specifier modules our import-map
+   *    plugin handles at runtime: react, react-dom/client, preact,
+   *    preact/hooks, vue, lit, solid-js, solid-js/web, svelte.
+   *
+   * The ambient stubs are intentionally minimal — they cover the surface area
+   * exercised by the bundled starter templates (useState, createSignal, html,
+   * LitElement, defineComponent, render, ref, etc.). Users who want full
+   * fidelity can install Monaco's TypeScript Worker types separately; this
+   * just removes the "no completions at all" cliff.
+   */
+  configureMonacoLanguageServices() {
+    if (!this.monaco) return;
+    const ts = this.monaco.languages.typescript;
+    if (!ts) return;
+
+    const compilerOptions = {
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeJs,
+      jsx: ts.JsxEmit.Preserve,
+      allowJs: true,
+      checkJs: false,
+      allowNonTsExtensions: true,
+      allowSyntheticDefaultImports: true,
+      esModuleInterop: true,
+      isolatedModules: false,
+      noEmit: true,
+      skipLibCheck: true,
+      strict: false,
+      lib: ['esnext', 'dom', 'dom.iterable'],
+    };
+
+    ts.javascriptDefaults.setCompilerOptions(compilerOptions);
+    ts.typescriptDefaults.setCompilerOptions(compilerOptions);
+
+    // Diagnostic codes we silence:
+    //   2304 — Cannot find name 'X' (e.g. injected helpers $/$$)
+    //   2307 — Cannot find module (URL imports like https://esm.sh/...)
+    //   2792 — Cannot find module. Did you mean to set 'moduleResolution'...
+    //   1375 — top-level 'await' outside module
+    //   2580 — Cannot find name 'require'
+    const diagnosticsOptions = {
+      noSemanticValidation: false,
+      noSyntaxValidation: false,
+      diagnosticCodesToIgnore: [2304, 2307, 2792, 1375, 2580],
+    };
+    ts.javascriptDefaults.setDiagnosticsOptions(diagnosticsOptions);
+    ts.typescriptDefaults.setDiagnosticsOptions(diagnosticsOptions);
+
+    // Eager model sync so completions are ready immediately after typing
+    ts.javascriptDefaults.setEagerModelSync(true);
+    ts.typescriptDefaults.setEagerModelSync(true);
+
+    this._registerAmbientFrameworkTypes();
+  }
+
+  /**
+   * Register minimal ambient .d.ts content for the framework bare-specifiers
+   * supported by the build pipeline's import-map plugin. The declarations are
+   * registered against both javascriptDefaults and typescriptDefaults so they
+   * apply to .js, .jsx, .ts, and .tsx models alike.
+   */
+  _registerAmbientFrameworkTypes() {
+    const ts = this.monaco.languages.typescript;
+    if (!ts) return;
+
+    // prettier-ignore
+    const libs = [
+      {
+        path: 'file:///node_modules/@types/react/index.d.ts',
+        content: `
+declare module 'react' {
+  export type Key = string | number;
+  export type ReactNode = any;
+  export interface FC<P = {}> { (props: P & { children?: ReactNode }): any; }
+  export type SetStateAction<S> = S | ((prev: S) => S);
+  export type Dispatch<A> = (value: A) => void;
+  export function useState<S>(initial: S | (() => S)): [S, Dispatch<SetStateAction<S>>];
+  export function useEffect(effect: () => void | (() => void), deps?: any[]): void;
+  export function useMemo<T>(factory: () => T, deps: any[]): T;
+  export function useCallback<T extends (...a: any[]) => any>(cb: T, deps: any[]): T;
+  export function useRef<T = any>(initial?: T): { current: T };
+  export function useReducer<S, A>(r: (s: S, a: A) => S, init: S): [S, Dispatch<A>];
+  export function useContext<T>(ctx: any): T;
+  export function createContext<T>(defaultValue: T): any;
+  export function memo<T>(component: T): T;
+  export function forwardRef<T, P>(render: (p: P, ref: any) => any): any;
+  export const Fragment: any;
+  export const StrictMode: any;
+  export function createElement(type: any, props?: any, ...children: any[]): any;
+  const React: { useState: typeof useState; useEffect: typeof useEffect; createElement: typeof createElement; Fragment: typeof Fragment; };
+  export default React;
+}
+declare module 'react-dom' {
+  export function render(node: any, container: any): void;
+  const ReactDOM: any;
+  export default ReactDOM;
+}
+declare module 'react-dom/client' {
+  export function createRoot(container: Element | null): { render(node: any): void; unmount(): void };
+  const ReactDOMClient: any;
+  export default ReactDOMClient;
+}
+declare namespace JSX {
+  interface IntrinsicElements { [elem: string]: any; }
+  interface Element {}
+}
+`,
+      },
+      {
+        path: 'file:///node_modules/preact/index.d.ts',
+        content: `
+declare module 'preact' {
+  export function h(type: any, props?: any, ...children: any[]): any;
+  export function render(vnode: any, parent: Element): void;
+  export const Fragment: any;
+  export class Component<P = {}, S = {}> {
+    props: P; state: S;
+    setState(s: Partial<S> | ((s: S) => Partial<S>)): void;
+    render(): any;
+  }
+}
+declare module 'preact/hooks' {
+  export function useState<S>(initial: S | (() => S)): [S, (v: S | ((p: S) => S)) => void];
+  export function useEffect(effect: () => void | (() => void), deps?: any[]): void;
+  export function useMemo<T>(factory: () => T, deps: any[]): T;
+  export function useCallback<T extends (...a: any[]) => any>(cb: T, deps: any[]): T;
+  export function useRef<T = any>(initial?: T): { current: T };
+  export function useReducer<S, A>(r: (s: S, a: A) => S, init: S): [S, (a: A) => void];
+  export function useContext<T>(ctx: any): T;
+}
+`,
+      },
+      {
+        path: 'file:///node_modules/vue/index.d.ts',
+        content: `
+declare module 'vue' {
+  export interface Ref<T = any> { value: T; }
+  export function ref<T>(value: T): Ref<T>;
+  export function reactive<T extends object>(target: T): T;
+  export function computed<T>(getter: () => T): Ref<T>;
+  export function watch(source: any, cb: (n: any, o: any) => void, options?: any): () => void;
+  export function watchEffect(effect: () => void): () => void;
+  export function onMounted(cb: () => void): void;
+  export function onUnmounted(cb: () => void): void;
+  export function onUpdated(cb: () => void): void;
+  export function nextTick(cb?: () => void): Promise<void>;
+  export function defineComponent(options: any): any;
+  export function defineProps<T = any>(): T;
+  export function defineEmits<T = any>(): T;
+  export function createApp(rootComponent: any, rootProps?: any): {
+    mount(selector: string | Element): any;
+    unmount(): void;
+    use(plugin: any, ...options: any[]): any;
+    component(name: string, def?: any): any;
+    provide(key: any, value: any): any;
+  };
+  export function h(type: any, props?: any, children?: any): any;
+  export const Fragment: any;
+  export const Teleport: any;
+  export const Suspense: any;
+}
+`,
+      },
+      {
+        path: 'file:///node_modules/lit/index.d.ts',
+        content: `
+declare module 'lit' {
+  export function html(strings: TemplateStringsArray, ...values: any[]): any;
+  export function css(strings: TemplateStringsArray, ...values: any[]): any;
+  export function svg(strings: TemplateStringsArray, ...values: any[]): any;
+  export class LitElement extends HTMLElement {
+    static properties: Record<string, any>;
+    static styles: any;
+    requestUpdate(): void;
+    update(changed: Map<string, any>): void;
+    render(): any;
+    connectedCallback(): void;
+    disconnectedCallback(): void;
+    updated(changed: Map<string, any>): void;
+    firstUpdated(changed: Map<string, any>): void;
+  }
+  export const nothing: unique symbol;
+}
+declare module 'lit/decorators.js' {
+  export function customElement(name: string): (cls: any) => any;
+  export function property(opts?: any): (proto: any, name: string) => void;
+  export function state(): (proto: any, name: string) => void;
+  export function query(selector: string): (proto: any, name: string) => void;
+}
+`,
+      },
+      {
+        path: 'file:///node_modules/solid-js/index.d.ts',
+        content: `
+declare module 'solid-js' {
+  export type Accessor<T> = () => T;
+  export type Setter<T> = (v: T | ((p: T) => T)) => T;
+  export function createSignal<T>(value: T): [Accessor<T>, Setter<T>];
+  export function createSignal<T>(): [Accessor<T | undefined>, Setter<T | undefined>];
+  export function createEffect(fn: () => void): void;
+  export function createMemo<T>(fn: () => T): Accessor<T>;
+  export function createResource<T>(fetcher: () => Promise<T>): [Accessor<T | undefined>, { refetch(): void }];
+  export function onMount(cb: () => void): void;
+  export function onCleanup(cb: () => void): void;
+  export function batch<T>(fn: () => T): T;
+  export function untrack<T>(fn: () => T): T;
+  export const Show: any;
+  export const For: any;
+  export const Switch: any;
+  export const Match: any;
+  export const Suspense: any;
+  export const ErrorBoundary: any;
+}
+declare module 'solid-js/web' {
+  export function render(component: () => any, element: Element): () => void;
+  export function hydrate(component: () => any, element: Element): () => void;
+  export function template(html: string): () => any;
+}
+declare module 'solid-js/store' {
+  export function createStore<T extends object>(state: T): [T, (...args: any[]) => void];
+  export function produce<T>(fn: (s: T) => void): (s: T) => T;
+}
+`,
+      },
+      {
+        path: 'file:///node_modules/svelte/index.d.ts',
+        content: `
+declare module 'svelte' {
+  export function onMount(cb: () => void | (() => void)): void;
+  export function onDestroy(cb: () => void): void;
+  export function beforeUpdate(cb: () => void): void;
+  export function afterUpdate(cb: () => void): void;
+  export function tick(): Promise<void>;
+  export function createEventDispatcher<T = any>(): (event: string, detail?: T) => void;
+  export function getContext<T>(key: any): T;
+  export function setContext<T>(key: any, ctx: T): T;
+}
+declare module 'svelte/store' {
+  export interface Readable<T> { subscribe(run: (value: T) => void): () => void; }
+  export interface Writable<T> extends Readable<T> {
+    set(value: T): void;
+    update(updater: (value: T) => T): void;
+  }
+  export function writable<T>(value?: T): Writable<T>;
+  export function readable<T>(value: T, start?: (set: (v: T) => void) => void | (() => void)): Readable<T>;
+  export function derived<T>(stores: any, fn: any, initial?: T): Readable<T>;
+  export function get<T>(store: Readable<T>): T;
+}
+declare module 'svelte/motion' {
+  export function tweened<T>(value?: T, opts?: any): any;
+  export function spring<T>(value?: T, opts?: any): any;
+}
+declare module 'svelte/transition' {
+  export function fade(node: Element, params?: any): any;
+  export function slide(node: Element, params?: any): any;
+  export function fly(node: Element, params?: any): any;
+  export function scale(node: Element, params?: any): any;
+}
+`,
+      },
+      {
+        path: 'file:///node_modules/__js-console-globals.d.ts',
+        content: `
+// Globals injected by the JS Console iframe runtime (helpers + ergonomic shims)
+declare function $<E extends Element = Element>(selector: string): E | null;
+declare function $$<E extends Element = Element>(selector: string): E[];
+declare function help(): void;
+`,
+      },
+    ];
+
+    for (const { path, content } of libs) {
+      try {
+        ts.javascriptDefaults.addExtraLib(content, path);
+        ts.typescriptDefaults.addExtraLib(content, path);
+      } catch (_) {
+        // addExtraLib throws if the same path is registered twice — safe to ignore
+      }
+    }
+  }
+
   setupEditorScrollPassthrough() {
     this.addScrollPassthrough(document.getElementById('monaco-editor'), () => {
       if (!this.editor) return false;
@@ -1416,26 +1711,34 @@ class JSConsoleApp {
         const { method, args } = event.data;
         if (!Array.isArray(args)) return;
         if (
-          this.consoleEngine &&
-          typeof this.consoleEngine.addOutput === 'function'
+          !this.consoleEngine ||
+          typeof this.consoleEngine.addOutput !== 'function'
         ) {
-          // Parse arguments back to proper format
-          const parsedArgs = args.map((arg) => {
-            if (
-              typeof arg === 'string' &&
-              arg.startsWith('{') &&
-              arg.endsWith('}')
-            ) {
-              try {
-                return JSON.parse(arg);
-              } catch (e) {
-                return arg;
-              }
-            }
-            return arg;
-          });
-          this.consoleEngine.addOutput(method, parsedArgs);
+          return;
         }
+
+        // console.clear() from iframe wipes the parent panel.
+        if (method === 'clear') {
+          this.consoleEngine.clearOutput();
+          return;
+        }
+
+        // Parse arguments back to proper format
+        const parsedArgs = args.map((arg) => {
+          if (
+            typeof arg === 'string' &&
+            arg.startsWith('{') &&
+            arg.endsWith('}')
+          ) {
+            try {
+              return JSON.parse(arg);
+            } catch (e) {
+              return arg;
+            }
+          }
+          return arg;
+        });
+        this.consoleEngine.addOutput(method, parsedArgs);
       }
 
       if (event.data.type === 'repl-result') {
@@ -1568,26 +1871,23 @@ class JSConsoleApp {
 
   runEditorCode() {
     const code = this.editor.getValue();
-    if (code.trim()) {
-      this.updateStatus(JSConsoleApp.MESSAGES.runningCode);
-      this.showEmergencyStop();
+    if (!code.trim()) return;
 
-      try {
-        const files = this.stateManager.getState('files') || [];
-        const currentFileObj = files.find((f) => f.path === this.currentFile);
-        const language = currentFileObj
-          ? currentFileObj.language
-          : 'javascript';
-        this.consoleEngine.execute(code, false, language); // Pass current language
-      } catch (error) {
-        this.consoleEngine.addOutput('error', [
-          'Execution failed: ' + error.message,
-        ]);
-      } finally {
-        this.updateStatus(JSConsoleApp.MESSAGES.ready);
-        this.hideEmergencyStop();
-      }
+    // Persist current editor buffer so the pipeline sees the latest source.
+    const files = this.stateManager.getState('files') || [];
+    const currentFileIdx = files.findIndex((f) => f.path === this.currentFile);
+    if (currentFileIdx !== -1) {
+      files[currentFileIdx].content = code;
+      this.stateManager.setState('files', files);
     }
+
+    this.updateStatus(JSConsoleApp.MESSAGES.runningCode);
+    this.consoleEngine.addOutput('command', [`▶ Running ${this.currentFile}`]);
+
+    // All execution flows through the sandboxed iframe pipeline. No more
+    // parent-window `new Function` — see PLAN-unified-iframe-execution.md.
+    this.render();
+    this.updateStatus(JSConsoleApp.MESSAGES.ready);
   }
 
   async formatEditorCode() {
@@ -1726,7 +2026,8 @@ class JSConsoleApp {
   _executeRender(files) {
     try {
       this.showEmergencyStop();
-      const payload = window.buildPipeline.process(files);
+      const loopProtection = !!this.consoleEngine?.getLoopProtection?.();
+      const payload = window.buildPipeline.process(files, { loopProtection });
 
       // Report any build errors to the console panel
       if (payload.errors.length > 0) {
@@ -2808,49 +3109,40 @@ class JSConsoleApp {
         (f) => f.path === this.currentFile,
       );
 
-      let currentLanguage = 'javascript';
       if (currentFileIdx !== -1) {
         files[currentFileIdx].content = currentCode;
-        currentLanguage = files[currentFileIdx].language;
         this.stateManager.setState('files', files);
       }
 
-      // HTML / CSS always re-render the preview
-      if (currentLanguage === 'html' || currentLanguage === 'css') {
-        this.render();
-        return;
-      }
-
-      // Script files: if an index.html exists with real content use the unified
-      // render (pipeline → iframe). Otherwise fall back to console execution only.
-      const htmlFile = files.find((f) => f.path === 'index.html');
-      const hasHtml = htmlFile && htmlFile.content.trim();
-
-      if (hasHtml) {
-        this.render();
-      } else if (currentCode.trim()) {
-        this.runEditorCode();
-      }
+      // Single render path: every language goes through the iframe pipeline.
+      this.render();
     }, 500);
   }
 
   emergencyStop() {
-    // Immediately stop execution
+    // Cancel any pending auto-execute debounce.
     if (this.executeTimeout) {
       clearTimeout(this.executeTimeout);
+      this.executeTimeout = null;
     }
 
-    // Clear any running timeouts
-    const highestTimeoutId = setTimeout(() => {}, 0);
-    for (let i = 0; i <= highestTimeoutId; i++) {
-      clearTimeout(i);
+    // Tear down whatever is running inside the sandbox by replacing the
+    // preview document with an empty one. This kills the iframe's timers,
+    // intervals, RAFs, and event loops without touching any parent state
+    // (auto-save, debounces, etc.).
+    if (this.htmlRenderer) {
+      this.htmlRenderer.clear();
+      this.htmlRenderer.updateFrame({
+        html: '',
+        css: '',
+        js: '',
+        importMap: null,
+        errors: [],
+      });
     }
 
-    // Show immediate feedback
     this.updateStatus('🛑 Emergency stop activated!');
     this.hideEmergencyStop();
-
-    // Clear console and add stop message
     this.consoleEngine.addOutput('warn', [
       '🛑 Emergency stop activated - Execution halted',
     ]);
@@ -3134,7 +3426,7 @@ class JSConsoleApp {
     );
 
     headerHelp?.addEventListener('click', () => {
-      this.consoleEngine.context.help();
+      this.consoleEngine.printHelp();
     });
 
     headerFontIncrease?.addEventListener('click', () => {
@@ -4015,7 +4307,8 @@ class JSConsoleApp {
     // Build and inject content
     const files = this.stateManager.getState('files') || [];
     if (window.buildPipeline && window.htmlRenderer) {
-      const payload = window.buildPipeline.process(files);
+      const loopProtection = !!this.consoleEngine?.getLoopProtection?.();
+      const payload = window.buildPipeline.process(files, { loopProtection });
       const html = window.htmlRenderer.buildCompleteDocument(payload);
       frame.srcdoc = html;
     }
