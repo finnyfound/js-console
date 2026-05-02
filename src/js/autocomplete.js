@@ -281,7 +281,7 @@ class AutocompleteManager {
         e.preventDefault();
         this.selectedIndex = Math.min(
           this.selectedIndex + 1,
-          this.items.length - 1
+          this.items.length - 1,
         );
         this.updateSelection();
         break;
@@ -515,13 +515,6 @@ class AutocompleteManager {
     this.dropdown.style.display = 'none';
     this.isVisible = false;
     this.selectedIndex = -1;
-  }
-
-  positionDropdown() {
-    const inputRect = this.input.getBoundingClientRect();
-    this.dropdown.style.top = inputRect.bottom + window.scrollY + 'px';
-    this.dropdown.style.left = inputRect.left + 'px';
-    this.dropdown.style.minWidth = inputRect.width + 'px';
   }
 }
 

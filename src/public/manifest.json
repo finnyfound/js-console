@@ -1,0 +1,35 @@
+{
+  "name": "JS Formatter Console",
+  "short_name": "JSF Console",
+  "description": "Free online JavaScript console with real-time code execution, HTML/CSS rendering, and advanced debugging features.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#132440",
+  "theme_color": "#67e8f9",
+  "icons": [
+    {
+      "src": "/favicon-16x16.png",
+      "sizes": "16x16",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["developer", "utilities"],
+  "lang": "en",
+  "orientation": "any"
+}
