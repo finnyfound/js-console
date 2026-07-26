@@ -23,12 +23,18 @@ class BuildPipeline {
   _registerBuiltins() {
     // Plain JavaScript — loop-protection only, no transpilation
     this.registerPlugin('javascript', {
-      transpile: (code) => ({ code, error: null }),
+      transpile: (code, filePath, allFiles) => {
+        let result = code;
+        if (allFiles) {
+          result = this._transformRelativeImports(result, filePath, allFiles);
+        }
+        return { code: result, error: null };
+      },
     });
 
     // JSX — transpile via Babel standalone
     this.registerPlugin('jsx', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (typeof Babel === 'undefined') {
           return {
             code,
@@ -38,9 +44,16 @@ class BuildPipeline {
         try {
           const result = Babel.transform(code, {
             presets: ['react'],
-            filename: 'App.jsx',
+            filename: filePath || 'App.jsx',
           });
-          return { code: result.code, error: null };
+          let transpiled = result.code;
+
+          // Transform relative imports to inline component references
+          if (allFiles) {
+            transpiled = this._transformRelativeImports(transpiled, filePath, allFiles);
+          }
+
+          return { code: transpiled, error: null };
         } catch (err) {
           return { code: '', error: err.message };
         }
@@ -49,7 +62,7 @@ class BuildPipeline {
 
     // TypeScript — transpile via Babel standalone with TS preset
     this.registerPlugin('typescript', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (typeof Babel === 'undefined') {
           return {
             code,
@@ -59,9 +72,15 @@ class BuildPipeline {
         try {
           const result = Babel.transform(code, {
             presets: ['typescript'],
-            filename: 'index.ts',
+            filename: filePath || 'index.ts',
           });
-          return { code: result.code, error: null };
+          let transpiled = result.code;
+
+          if (allFiles) {
+            transpiled = this._transformRelativeImports(transpiled, filePath, allFiles);
+          }
+
+          return { code: transpiled, error: null };
         } catch (err) {
           return { code: '', error: err.message };
         }
@@ -70,7 +89,7 @@ class BuildPipeline {
 
     // TSX — TypeScript + React
     this.registerPlugin('tsx', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (typeof Babel === 'undefined') {
           return {
             code,
@@ -80,9 +99,15 @@ class BuildPipeline {
         try {
           const result = Babel.transform(code, {
             presets: ['react', 'typescript'],
-            filename: 'App.tsx',
+            filename: filePath || 'App.tsx',
           });
-          return { code: result.code, error: null };
+          let transpiled = result.code;
+
+          if (allFiles) {
+            transpiled = this._transformRelativeImports(transpiled, filePath, allFiles);
+          }
+
+          return { code: transpiled, error: null };
         } catch (err) {
           return { code: '', error: err.message };
         }
@@ -99,7 +124,7 @@ class BuildPipeline {
 
     // Preact — JSX with h() pragma via Babel
     this.registerPlugin('preact-jsx', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (typeof Babel === 'undefined') {
           return {
             code,
@@ -112,9 +137,15 @@ class BuildPipeline {
             plugins: [
               ['transform-react-jsx', { pragma: 'h', pragmaFrag: 'Fragment' }],
             ],
-            filename: 'App.jsx',
+            filename: filePath || 'App.jsx',
           });
-          return { code: result.code, error: null };
+          let transpiled = result.code;
+
+          if (allFiles) {
+            transpiled = this._transformRelativeImports(transpiled, filePath, allFiles);
+          }
+
+          return { code: transpiled, error: null };
         } catch (err) {
           return { code: '', error: err.message };
         }
@@ -123,12 +154,18 @@ class BuildPipeline {
 
     // Lit — no transpilation needed, uses tagged template literals
     this.registerPlugin('lit', {
-      transpile: (code) => ({ code, error: null }),
+      transpile: (code, filePath, allFiles) => {
+        let result = code;
+        if (allFiles) {
+          result = this._transformRelativeImports(result, filePath, allFiles);
+        }
+        return { code: result, error: null };
+      },
     });
 
     // Svelte — lazy-load svelte/compiler from esm.sh
     this.registerPlugin('svelte', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (!this._svelteCompiler) {
           return {
             code: '',
@@ -136,14 +173,43 @@ class BuildPipeline {
           };
         }
         try {
+          const baseName = (filePath || 'App')
+            .replace(/\.[^.]+$/, '')
+            .replace(/[^a-zA-Z0-9_$]/g, '_')
+            .replace(/^(\d)/, '_$1');
+          const componentName =
+            baseName.charAt(0).toUpperCase() + baseName.slice(1);
+
           const result = this._svelteCompiler.compile(code, {
             generate: 'dom',
             css: 'injected',
-            filename: 'App.svelte',
-            name: 'App',
+            filename: filePath || 'App.svelte',
+            name: componentName,
           });
+
+          let compiledCode = result.js.code;
+
+          // Transform imports of other .svelte files (remove them - components are in same scope)
+          if (allFiles) {
+            compiledCode = this._transformRelativeImports(compiledCode, filePath, allFiles);
+          }
+
+          // Remove export default (component class is already defined by compiler)
+          compiledCode = compiledCode.replace(
+            /export\s+default\s+\w+\s*;?\s*$/gm,
+            ''
+          );
+
+          // Only instantiate the selected app entry. Imported Svelte
+          // components are compiled into the merged module but must not mount
+          // themselves just because they exist in the VFS.
+          const isEntry = this._isEntryFile(filePath, allFiles);
+          const instantiation = isEntry
+            ? `\nnew ${componentName}({ target: document.getElementById('app') || document.body });`
+            : '';
+
           return {
-            code: `${result.js.code}\nnew App({ target: document.getElementById('app') || document.body });`,
+            code: `${compiledCode}${instantiation}`,
             error: null,
           };
         } catch (err) {
@@ -154,7 +220,7 @@ class BuildPipeline {
 
     // Vue SFC — lazy-load @vue/compiler-sfc from esm.sh
     this.registerPlugin('vue', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (!this._vueCompiler) {
           return {
             code: '',
@@ -162,9 +228,22 @@ class BuildPipeline {
           };
         }
         try {
+          const baseName = (filePath || 'App')
+            .replace(/\.[^.]+$/, '')
+            .replace(/[^a-zA-Z0-9_$]/g, '_')
+            .replace(/^(\d)/, '_$1');
+          const componentName =
+            baseName.charAt(0).toUpperCase() + baseName.slice(1);
+          const componentVar = `_${componentName}_component`;
+          const renderVar = `_${componentName}_render`;
+
+          const scopeId = (filePath || 'app')
+            .replace(/\.[^.]+$/, '')
+            .replace(/[^a-zA-Z0-9_-]/g, '-')
+            .toLowerCase();
           const { descriptor, errors: parseErrors } = this._vueCompiler.parse(
             code,
-            { filename: 'App.vue' },
+            { filename: filePath || 'App.vue' },
           );
           if (parseErrors.length > 0) {
             const firstError = parseErrors[0];
@@ -174,19 +253,18 @@ class BuildPipeline {
             };
           }
 
-          const scopeId = 'app';
-          let script = 'const _component = {};';
+          let script = `const ${componentVar} = {};`;
           if (descriptor.scriptSetup) {
             const compiled = this._vueCompiler.compileScript(descriptor, {
               id: scopeId,
-              genDefaultAs: '_component',
+              genDefaultAs: componentVar,
               inlineTemplate: Boolean(descriptor.template),
             });
             script = compiled.content;
           } else if (descriptor.script) {
             script = this._vueCompiler.rewriteDefault(
               descriptor.script.content,
-              '_component',
+              componentVar,
             );
           }
 
@@ -195,7 +273,7 @@ class BuildPipeline {
             const compiledTemplate = this._vueCompiler.compileTemplate({
               id: scopeId,
               source: descriptor.template.content,
-              filename: 'App.vue',
+              filename: filePath || 'App.vue',
             });
 
             if (compiledTemplate.errors.length > 0) {
@@ -211,18 +289,29 @@ class BuildPipeline {
 
             templateCode = `${compiledTemplate.code.replace(
               'export function render',
-              'function render',
-            )}\n_component.render = render;`;
+              `function ${renderVar}`,
+            )}\n${componentVar}.render = ${renderVar};`;
           }
 
           const style = descriptor.styles.map((s) => s.content).join('\n');
 
+          // Transform imports of other .vue files (remove them - components are in same scope)
+          let transformedScript = script;
+          if (allFiles) {
+            transformedScript = this._transformRelativeImports(script, filePath, allFiles);
+          }
+
+          // Only mount the selected app entry. Imported Vue components should
+          // be available to the app code, not mounted independently.
+          const isEntry = this._isEntryFile(filePath, allFiles);
+          const mountCode = isEntry
+            ? `\nimport { createApp } from 'vue';\ncreateApp(${componentVar}).mount('#app');`
+            : '';
+
           const output = `
-import { createApp } from 'vue';
-${script}
+${transformedScript}
 ${templateCode}
-${style ? `;(function(){const s=document.createElement("style");s.textContent=${JSON.stringify(style)};document.head.appendChild(s)})();` : ''}
-createApp(_component).mount('#app');`;
+${style ? `;(function(){const s=document.createElement("style");s.textContent=${JSON.stringify(style)};document.head.appendChild(s)})();` : ''}${mountCode}`;
           return { code: output, error: null };
         } catch (err) {
           return { code: '', error: err.message };
@@ -232,7 +321,7 @@ createApp(_component).mount('#app');`;
 
     // Solid — JSX with Solid transform via Babel
     this.registerPlugin('solid-jsx', {
-      transpile: (code) => {
+      transpile: (code, filePath, allFiles) => {
         if (typeof Babel === 'undefined') {
           return {
             code,
@@ -248,9 +337,15 @@ createApp(_component).mount('#app');`;
         try {
           const result = Babel.transform(code, {
             presets: ['solid'],
-            filename: 'App.jsx',
+            filename: filePath || 'App.jsx',
           });
-          return { code: result.code, error: null };
+          let transpiled = result.code;
+
+          if (allFiles) {
+            transpiled = this._transformRelativeImports(transpiled, filePath, allFiles);
+          }
+
+          return { code: transpiled, error: null };
         } catch (err) {
           return { code: '', error: err.message };
         }
@@ -359,6 +454,295 @@ createApp(_component).mount('#app');`;
     return { imports };
   }
 
+  /**
+   * Transform relative imports of VFS files to direct references.
+   * Since all files are merged into one module script, imports like
+   * `import X from './File.jsx'` should just reference X directly
+   * (it's defined in File.jsx's output which is in the same scope).
+   */
+  _transformRelativeImports(code, currentPath, allFiles) {
+    if (!allFiles || !currentPath) return code;
+
+    // Match imports with 'from': import X from './File.jsx'
+    let result = code.replace(
+      /import\s+[\s\S]*?\s+from\s*['"](\.{1,2}\/[^'"]+)['"]\s*;?/g,
+      (match, importedPath) => {
+        if (this._resolveRelativeImport(currentPath, importedPath, allFiles)) {
+          return '/* import removed - component in same scope */';
+        }
+        return match;
+      }
+    );
+
+    // Match side-effect imports: import './File.jsx'
+    result = result.replace(
+      /import\s*['"](\.{1,2}\/[^'"]+)['"]\s*;?/g,
+      (match, importedPath) => {
+        if (this._resolveRelativeImport(currentPath, importedPath, allFiles)) {
+          return '/* import removed - file in same scope */';
+        }
+        return match;
+      }
+    );
+
+    return result;
+  }
+
+  /**
+   * Strip export declarations from code, converting them to regular declarations.
+   * This is needed when merging multiple files into one module script.
+   */
+  _stripExports(code) {
+    return code
+      // export default function X() {} → function X() {}
+      .replace(/^export\s+default\s+(function\s+\w+)/gm, '$1')
+      // export default class X {} → class X {}
+      .replace(/^export\s+default\s+(class\s+\w+)/gm, '$1')
+      // export default X → (remove, it's just a value expression)
+      .replace(/^export\s+default\s+[^;]+;?\s*$/gm, '')
+      // export const/let/var/function/class X → const/let/var/function/class X
+      .replace(/^export\s+(const|let|var|function|class)\s+/gm, '$1 ')
+      // export { X, Y } or export { X as Y } → (remove)
+      .replace(/^export\s*\{[^}]*\}\s*;?\s*$/gm, '');
+  }
+
+  _isExecutableLanguage(language) {
+    return [
+      'javascript',
+      'jsx',
+      'typescript',
+      'tsx',
+      'preact-jsx',
+      'lit',
+      'svelte',
+      'vue',
+      'solid-jsx',
+    ].includes(language);
+  }
+
+  _normalizePath(path) {
+    const parts = String(path || '')
+      .replace(/\\/g, '/')
+      .split('/');
+    const normalized = [];
+    for (const part of parts) {
+      if (!part || part === '.') continue;
+      if (part === '..') {
+        normalized.pop();
+      } else {
+        normalized.push(part);
+      }
+    }
+    return normalized.join('/');
+  }
+
+  _dirname(path) {
+    const normalized = this._normalizePath(path);
+    const slashIndex = normalized.lastIndexOf('/');
+    return slashIndex === -1 ? '' : normalized.slice(0, slashIndex);
+  }
+
+  _withoutUrlSuffix(path) {
+    return String(path || '').split('#')[0].split('?')[0];
+  }
+
+  _isExternalUrl(path) {
+    return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(path || '');
+  }
+
+  _findFileByPath(path, files) {
+    const normalized = this._normalizePath(this._withoutUrlSuffix(path));
+    const candidates = [
+      normalized,
+      normalized.replace(/^\.\//, ''),
+      ...['.js', '.jsx', '.ts', '.tsx', '.vue', '.svelte'].map(
+        (ext) => normalized + ext,
+      ),
+      ...['.js', '.jsx', '.ts', '.tsx'].map(
+        (ext) => `${normalized}/index${ext}`,
+      ),
+    ];
+
+    return files.find((file) => {
+      const filePath = this._normalizePath(file.path);
+      return candidates.some((candidate) => this._normalizePath(candidate) === filePath);
+    });
+  }
+
+  _resolveRelativeImport(currentPath, importedPath, files) {
+    if (!importedPath || this._isExternalUrl(importedPath)) return null;
+    if (!importedPath.startsWith('./') && !importedPath.startsWith('../')) {
+      return null;
+    }
+
+    const baseDir = this._dirname(currentPath);
+    const resolved = this._normalizePath(`${baseDir}/${importedPath}`);
+    return this._findFileByPath(resolved, files);
+  }
+
+  _extractRelativeImports(code) {
+    const imports = [];
+    const importRe =
+      /import\s+(?:[\s\S]*?\s+from\s*)?['"](\.{1,2}\/[^'"]+)['"]/g;
+    let match;
+    while ((match = importRe.exec(code)) !== null) {
+      imports.push(match[1]);
+    }
+    return imports;
+  }
+
+  _getTagAttribute(tag, attrName) {
+    const re = new RegExp(`\\b${attrName}\\s*=\\s*(['"])(.*?)\\1`, 'i');
+    const match = tag.match(re);
+    return match ? match[2] : null;
+  }
+
+  _selectHtmlFile(files) {
+    const htmlFiles = files.filter((file) => file.language === 'html');
+    if (htmlFiles.length === 0) return null;
+    return (
+      htmlFiles.find((file) => /(^|\/)index\.html$/i.test(file.path)) ||
+      htmlFiles[0]
+    );
+  }
+
+  _extractHtmlScriptEntries(html, files) {
+    if (!html) return [];
+    const entries = [];
+    const scriptRe = /<script\b[^>]*\bsrc\s*=\s*(['"])[\s\S]*?\1[^>]*>\s*<\/script>/gi;
+    let match;
+    while ((match = scriptRe.exec(html)) !== null) {
+      const tag = match[0];
+      const src = this._getTagAttribute(tag, 'src');
+      if (!src || this._isExternalUrl(src)) continue;
+
+      const file = this._findFileByPath(src, files);
+      if (file && this._isExecutableLanguage(file.language)) {
+        entries.push(file);
+      }
+    }
+    return entries;
+  }
+
+  _extractHtmlStylesheetRefs(html, files) {
+    if (!html) return [];
+    const refs = [];
+    const linkRe = /<link\b[^>]*>/gi;
+    let match;
+    while ((match = linkRe.exec(html)) !== null) {
+      const tag = match[0];
+      const rel = this._getTagAttribute(tag, 'rel') || '';
+      const href = this._getTagAttribute(tag, 'href');
+      if (!/\bstylesheet\b/i.test(rel) || !href || this._isExternalUrl(href)) {
+        continue;
+      }
+
+      const file = this._findFileByPath(href, files);
+      if (file && file.language === 'css') refs.push(file);
+    }
+    return refs;
+  }
+
+  _selectEntryFiles(files, htmlFile) {
+    const htmlEntries = htmlFile
+      ? this._extractHtmlScriptEntries(htmlFile.content, files)
+      : [];
+    if (htmlEntries.length > 0) return htmlEntries;
+
+    const executableFiles = files.filter((file) =>
+      this._isExecutableLanguage(file.language),
+    );
+    const entryNames = [
+      'main.tsx',
+      'main.jsx',
+      'main.ts',
+      'main.js',
+      'index.tsx',
+      'index.jsx',
+      'index.ts',
+      'index.js',
+      'App.svelte',
+      'App.vue',
+      'App.tsx',
+      'App.jsx',
+      'script.js',
+    ];
+
+    for (const name of entryNames) {
+      const match = executableFiles.find(
+        (file) => this._normalizePath(file.path).split('/').pop() === name,
+      );
+      if (match) return [match];
+    }
+
+    return executableFiles.length > 0 ? [executableFiles[0]] : [];
+  }
+
+  _collectExecutableClosure(entryFiles, allFiles) {
+    const byPath = new Map(
+      allFiles.map((file) => [this._normalizePath(file.path), file]),
+    );
+    const selected = new Map();
+
+    const visit = (file) => {
+      if (!file || !this._isExecutableLanguage(file.language)) return;
+      const normalizedPath = this._normalizePath(file.path);
+      if (selected.has(normalizedPath)) return;
+      selected.set(normalizedPath, file);
+
+      for (const importedPath of this._extractRelativeImports(file.content)) {
+        const importedFile = this._resolveRelativeImport(
+          file.path,
+          importedPath,
+          allFiles,
+        );
+        if (importedFile && byPath.has(this._normalizePath(importedFile.path))) {
+          visit(importedFile);
+        }
+      }
+    };
+
+    entryFiles.forEach(visit);
+    return [...selected.values()];
+  }
+
+  _isEntryFile(filePath, allFiles) {
+    if (!filePath) return true;
+    if (this._entryPaths && this._entryPaths.size > 0) {
+      return this._entryPaths.has(filePath);
+    }
+    return (
+      filePath === 'App.svelte' ||
+      filePath === 'App.vue' ||
+      (allFiles && allFiles.findIndex((file) => file.path === filePath) === 0)
+    );
+  }
+
+  _stripVfsAssetTags(html, files) {
+    if (!html) return html;
+
+    const stripScript = (tag) => {
+      const src = this._getTagAttribute(tag, 'src');
+      if (!src || this._isExternalUrl(src)) return tag;
+      const file = this._findFileByPath(src, files);
+      return file && this._isExecutableLanguage(file.language) ? '' : tag;
+    };
+
+    const stripStylesheet = (tag) => {
+      const rel = this._getTagAttribute(tag, 'rel') || '';
+      const href = this._getTagAttribute(tag, 'href');
+      if (!/\bstylesheet\b/i.test(rel) || !href || this._isExternalUrl(href)) {
+        return tag;
+      }
+      const file = this._findFileByPath(href, files);
+      return file && file.language === 'css' ? '' : tag;
+    };
+
+    return html
+      .replace(/<script\b[^>]*\bsrc\s*=\s*(['"])[\s\S]*?\1[^>]*>\s*<\/script>/gi, stripScript)
+      .replace(/<link\b[^>]*>/gi, stripStylesheet);
+  }
+
   // --------------------------------------------------------------- main entry
 
   /**
@@ -377,9 +761,12 @@ createApp(_component).mount('#app');`;
    *
    * Handles single-line and multi-line import statements.
    */
-  _buildModuleScript(jsFiles) {
+  _buildModuleScript(jsFiles, needsLoopSafetySetup = false) {
     if (jsFiles.length === 0) return '';
-    if (jsFiles.length === 1) return jsFiles[0].code;
+    if (jsFiles.length === 1) {
+      const code = this._stripExports(jsFiles[0].code);
+      return needsLoopSafetySetup ? BuildPipeline.getLoopSafetySetup() + code : code;
+    }
 
     // Matches single-line and multi-line import statements:
     //   import X from 'y'
@@ -407,6 +794,9 @@ createApp(_component).mount('#app');`;
         return '';
       });
 
+      // Strip exports since all files are merged into one module scope
+      body = this._stripExports(body);
+
       const trimmed = body.trim();
       if (trimmed) bodies.push(`// --- ${path} ---\n${trimmed}`);
     }
@@ -416,6 +806,12 @@ createApp(_component).mount('#app');`;
     if (hasUseStrict) parts.push('"use strict";');
     parts.push(...importLines);
     if (importLines.length > 0 || hasUseStrict) parts.push('');
+
+    // Add loop safety setup once at the top of the merged module
+    if (needsLoopSafetySetup) {
+      parts.push(BuildPipeline.getLoopSafetySetup());
+    }
+
     parts.push(...bodies);
 
     return parts.join('\n');
@@ -518,18 +914,6 @@ createApp(_component).mount('#app');`;
   process(files, options = {}) {
     const { loopProtection = false } = options;
 
-    const executableLanguages = [
-      'javascript',
-      'jsx',
-      'typescript',
-      'tsx',
-      'preact-jsx',
-      'lit',
-      'svelte',
-      'vue',
-      'solid-jsx',
-    ];
-
     // Languages eligible for loop-safety injection. Skip framework-compiler
     // outputs (svelte/vue) — their generated code embeds runtime helpers that
     // a regex-based rewriter would corrupt.
@@ -545,47 +929,147 @@ createApp(_component).mount('#app');`;
 
     let html = '';
     let css = '';
+    const cssChunks = [];
     const errors = [];
     const transpiledCodeFiles = [];
     const jsFiles = [];
+    let needsLoopSafetySetup = false;
+
+    const htmlFile = this._selectHtmlFile(files);
+    const entryFiles = this._selectEntryFiles(files, htmlFile);
+    const executableFiles = this._collectExecutableClosure(entryFiles, files);
+    const referencedCssFiles = htmlFile
+      ? this._extractHtmlStylesheetRefs(htmlFile.content, files)
+      : [];
+    const cssFiles =
+      referencedCssFiles.length > 0
+        ? referencedCssFiles
+        : files.filter((file) => file.language === 'css');
+
+    const selectedPaths = new Set([
+      ...executableFiles.map((file) => file.path),
+      ...cssFiles.map((file) => file.path),
+      ...(htmlFile ? [htmlFile.path] : []),
+    ]);
+    const renderFiles = files.filter((file) => selectedPaths.has(file.path));
+
+    // Sort files: dependencies should come before dependents to avoid
+    // "Cannot access before initialization" errors.
+    const sortedFiles = this._sortByDependencies(renderFiles);
+    this._entryPaths = new Set(entryFiles.map((file) => file.path));
 
     // Transpile first so compiler-injected imports appear in the import map scan
-    for (const file of files) {
-      const plugin =
-        this.plugins.get(file.language) || this.plugins.get('javascript');
-      const { code, error } = plugin.transpile(file.content);
+    try {
+      for (const file of sortedFiles) {
+        const plugin =
+          this.plugins.get(file.language) || this.plugins.get('javascript');
+        const { code, error } = plugin.transpile(file.content, file.path, sortedFiles);
 
-      if (error) {
-        errors.push({ path: file.path, message: error });
-        continue;
-      }
+        if (error) {
+          errors.push({ path: file.path, message: error });
+          continue;
+        }
 
-      let finalCode = code;
-      if (loopProtection && loopSafetyLanguages.has(file.language)) {
-        finalCode = BuildPipeline.applyLoopSafety(finalCode);
-      }
+        let finalCode = code;
+        if (loopProtection && loopSafetyLanguages.has(file.language)) {
+          // Only apply loop checks here; setup will be added once in _buildModuleScript
+          finalCode = BuildPipeline.applyLoopChecks(finalCode);
+          needsLoopSafetySetup = true;
+        }
 
-      if (file.language === 'html') {
-        html = finalCode;
-      } else if (file.language === 'css') {
-        css = finalCode;
-      } else if (executableLanguages.includes(file.language)) {
-        transpiledCodeFiles.push({
-          language: file.language,
-          content: finalCode,
-        });
-        jsFiles.push({ path: file.path, code: finalCode });
+        if (file.language === 'html') {
+          html = this._stripVfsAssetTags(finalCode, files);
+        } else if (file.language === 'css') {
+          cssChunks.push(`/* ${file.path} */\n${finalCode}`);
+        } else if (this._isExecutableLanguage(file.language)) {
+          transpiledCodeFiles.push({
+            language: file.language,
+            content: finalCode,
+          });
+          jsFiles.push({ path: file.path, code: finalCode, language: file.language });
+        }
+        // Non-executable languages (markdown, plaintext) are intentionally skipped
       }
-      // Non-executable languages (markdown, plaintext) are intentionally skipped
+    } finally {
+      this._entryPaths = null;
     }
 
-    const js = this._buildModuleScript(jsFiles);
+    css = cssChunks.join('\n\n');
+    const js = this._buildModuleScript(jsFiles, needsLoopSafetySetup);
 
     // Build import map from transpiled output so compiler-injected imports
     // (e.g. svelte/internal/disclose-version) are naturally discovered
     const importMap = this.buildImportMap(transpiledCodeFiles);
 
     return { html, css, js, importMap, errors };
+  }
+
+  /**
+   * Sort files so that dependencies come before dependents.
+   * This prevents "Cannot access before initialization" errors when
+   * multiple files import each other.
+   */
+  _sortByDependencies(files) {
+    if (files.length <= 1) return files;
+
+    // Languages that could have relative imports between VFS files
+    const sortableLanguages = ['javascript', 'typescript', 'jsx', 'tsx', 'preact-jsx', 'solid-jsx', 'svelte', 'vue'];
+    const sortableFiles = files.filter(f => sortableLanguages.includes(f.language));
+    const otherFiles = files.filter(f => !sortableLanguages.includes(f.language));
+
+    if (sortableFiles.length <= 1) return files;
+
+    // Build a map of file paths to indices
+    const fileMap = new Map();
+    sortableFiles.forEach((file, idx) => {
+      fileMap.set(file.path, idx);
+    });
+
+    // Build dependency graph
+    const deps = new Map();
+    sortableFiles.forEach((file, idx) => {
+      deps.set(idx, new Set());
+
+      // Look for imports of other files in the VFS
+      const importRe = /import\s+(?:[\s\S]*?\s+from\s+)?['"]\.\/([^'"]+)['"]/g;
+      let match;
+      while ((match = importRe.exec(file.content)) !== null) {
+        const importedPath = match[1];
+        // Try to find the file in our list
+        for (const [path, depIdx] of fileMap) {
+          if (path.endsWith(importedPath) || path === importedPath) {
+            deps.get(idx).add(depIdx);
+          }
+        }
+      }
+    });
+
+    // Topological sort
+    const sorted = [];
+    const visited = new Set();
+    const visiting = new Set();
+
+    const visit = (idx) => {
+      if (visited.has(idx)) return;
+      if (visiting.has(idx)) {
+        // Circular dependency - just add it
+        return;
+      }
+      visiting.add(idx);
+      for (const depIdx of deps.get(idx)) {
+        visit(depIdx);
+      }
+      visiting.delete(idx);
+      visited.add(idx);
+      sorted.push(sortableFiles[idx]);
+    };
+
+    for (let i = 0; i < sortableFiles.length; i++) {
+      visit(i);
+    }
+
+    // Put other files at the end
+    return [...sorted, ...otherFiles];
   }
 
   /**
@@ -600,30 +1084,15 @@ createApp(_component).mount('#app');`;
    * Replacing this with an AST transform is tracked as a separate task.
    */
   static applyLoopSafety(code) {
-    const maxIterations = 1500;
-    const maxTime = 3000;
+    return BuildPipeline.getLoopSafetySetup() + BuildPipeline.applyLoopChecks(code);
+  }
 
-    const safetyPrefix = `
-      let __globalCounter = 0;
-      let __loopStartTime = Date.now();
-      const __maxIterations = ${maxIterations};
-      const __maxTime = ${maxTime};
-
-      const __checkLoop = () => {
-        __globalCounter++;
-        const currentTime = Date.now();
-
-        if (__globalCounter > __maxIterations) {
-          throw new RangeError("Potential infinite loop: exceeded " + __maxIterations + " iterations.");
-        }
-
-        if (currentTime - __loopStartTime > __maxTime) {
-          throw new Error("Loop safety: Maximum execution time (" + __maxTime + "ms) exceeded. Loop is taking too long.");
-        }
-      };
-    `;
-
-    const safeCode = code
+  /**
+   * Apply only the loop checks (__checkLoop() calls) without the setup.
+   * Used when merging multiple files to avoid duplicate variable declarations.
+   */
+  static applyLoopChecks(code) {
+    return code
       .replace(/(for\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
       .replace(/(while\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
       .replace(/(do\s*\{)/gi, '$1 __checkLoop();')
@@ -662,8 +1131,35 @@ createApp(_component).mount('#app');`;
         /Object\.(keys|values|entries)\([^)]*\)\.forEach\s*\(\s*\w+\s*=>\s*\{/gi,
         (m) => m + ' __checkLoop();',
       );
+  }
 
-    return safetyPrefix + safeCode;
+  /**
+   * Get the loop safety setup code (variable declarations and __checkLoop function).
+   * Should be added once at the top of the merged module script.
+   */
+  static getLoopSafetySetup() {
+    const maxIterations = 1500;
+    const maxTime = 3000;
+
+    return `
+let __globalCounter = 0;
+let __loopStartTime = Date.now();
+const __maxIterations = ${maxIterations};
+const __maxTime = ${maxTime};
+
+const __checkLoop = () => {
+  __globalCounter++;
+  const currentTime = Date.now();
+
+  if (__globalCounter > __maxIterations) {
+    throw new RangeError("Potential infinite loop: exceeded " + __maxIterations + " iterations.");
+  }
+
+  if (currentTime - __loopStartTime > __maxTime) {
+    throw new Error("Loop safety: Maximum execution time (" + __maxTime + "ms) exceeded. Loop is taking too long.");
+  }
+};
+`;
   }
 }
 

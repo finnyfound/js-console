@@ -7,6 +7,9 @@ class HTMLRenderer {
     this.customStyles = [];
     this.customScripts = [];
     this.lastRenderedContent = ''; // Track last rendered content to prevent unnecessary updates
+    // A capability scoped to one generated preview document. It prevents a
+    // document that navigates the iframe from impersonating the preview.
+    this.frameToken = null;
 
     this.setupRenderFrame();
   }
@@ -20,7 +23,7 @@ class HTMLRenderer {
    * When called with a pipeline payload ({ html, css, js, importMap, errors })
    * it uses that data directly. Otherwise falls back to the legacy content properties.
    */
-  buildCompleteDocument(payload = null) {
+  buildCompleteDocument(payload = null, frameToken = this.frameToken) {
     const htmlContent = payload ? payload.html : this.htmlContent;
     const cssContent = payload ? payload.css : this.cssContent;
     const jsContent = payload ? payload.js : this.jsContent;
@@ -35,41 +38,147 @@ class HTMLRenderer {
 
     const consoleProxy = `
             (function() {
-                // Serialize a single console argument for transport across the
-                // iframe boundary. The parent expects strings or JSON-encoded
-                // objects (see app.js message handler). Errors are converted to
-                // their message text so stack traces survive the trip.
+                // This value stays inside this bootstrap closure. The parent
+                // requires it on every protocol message from the preview.
+                var __frameToken = ${JSON.stringify(frameToken)};
+                var MAX_SERIALIZATION_DEPTH = 8;
+                var MAX_COLLECTION_ENTRIES = 100;
+                var MAX_STRING_LENGTH = 10000;
+                var MAX_MESSAGES_PER_SECOND = 100;
+                var __messageWindowStart = Date.now();
+                var __messageCount = 0;
+
+                function truncateString(value) {
+                    value = String(value);
+                    return value.length > MAX_STRING_LENGTH
+                        ? value.slice(0, MAX_STRING_LENGTH) + '… [truncated]'
+                        : value;
+                }
+
+                function canSendToParent() {
+                    var now = Date.now();
+                    if (now - __messageWindowStart >= 1000) {
+                        __messageWindowStart = now;
+                        __messageCount = 0;
+                    }
+                    if (__messageCount >= MAX_MESSAGES_PER_SECOND) return false;
+                    __messageCount++;
+                    return true;
+                }
+
+                // Rich serialization that preserves type info across iframe boundary.
+                // Returns a structured object with __type and __value fields.
+                // Handles circular references via a seen Map with IDs.
+                function serializeValue(val, seen, idCounter, depth) {
+                    if (depth >= MAX_SERIALIZATION_DEPTH) {
+                        return { __type: 'truncated', __value: '[Max serialization depth reached]' };
+                    }
+                    if (val === null) return { __type: 'null' };
+                    if (val === undefined) return { __type: 'undefined' };
+                    if (typeof val === 'string') return { __type: 'string', __value: truncateString(val) };
+                    if (typeof val === 'number') return { __type: 'number', __value: val };
+                    if (typeof val === 'boolean') return { __type: 'boolean', __value: val };
+                    if (typeof val === 'function') return { __type: 'function', __value: truncateString(val) };
+                    if (typeof val === 'symbol') return { __type: 'symbol', __value: truncateString(val) };
+                    if (typeof val === 'bigint') return { __type: 'bigint', __value: truncateString(val) };
+
+                    if (typeof val === 'object') {
+                        if (seen.has(val)) {
+                            return { __type: 'circular', __ref: seen.get(val) };
+                        }
+                        const myId = idCounter.n++;
+                        seen.set(val, myId);
+
+                        if (val instanceof Error) {
+                            return { __type: 'error', __value: { name: val.name, message: val.message, stack: val.stack || '' } };
+                        }
+                        if (val instanceof Date) {
+                            return { __type: 'date', __value: val.toISOString() };
+                        }
+                        if (val instanceof RegExp) {
+                            return { __type: 'regexp', __value: { source: val.source, flags: val.flags } };
+                        }
+                        if (val instanceof Map) {
+                            const entries = [];
+                            var mapCount = 0;
+                            val.forEach(function(v, k) {
+                                if (mapCount++ >= MAX_COLLECTION_ENTRIES) return;
+                                entries.push([serializeValue(k, seen, idCounter, depth + 1), serializeValue(v, seen, idCounter, depth + 1)]);
+                            });
+                            return { __type: 'map', __value: entries, __id: myId };
+                        }
+                        if (val instanceof Set) {
+                            const items = [];
+                            var setCount = 0;
+                            val.forEach(function(v) {
+                                if (setCount++ >= MAX_COLLECTION_ENTRIES) return;
+                                items.push(serializeValue(v, seen, idCounter, depth + 1));
+                            });
+                            return { __type: 'set', __value: items, __id: myId };
+                        }
+                        if (val instanceof HTMLElement || val instanceof Node) {
+                            var tag = val.tagName ? val.tagName.toLowerCase() : val.nodeName;
+                            var id = val.id ? '#' + val.id : '';
+                            var cls = val.classList && val.classList.length ? '.' + Array.prototype.join.call(val.classList, '.') : '';
+                            return { __type: 'dom', __value: '<' + tag + id + cls + '>' };
+                        }
+                        if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
+                            return { __type: 'typedarray', __value: Array.from(val).slice(0, MAX_COLLECTION_ENTRIES), __ctor: val.constructor.name };
+                        }
+                        if (Array.isArray(val)) {
+                            return { __type: 'array', __value: val.slice(0, MAX_COLLECTION_ENTRIES).map(function(v) { return serializeValue(v, seen, idCounter, depth + 1); }), __id: myId };
+                        }
+                        // Plain object
+                        var entries = [];
+                        var keys = Object.keys(val).slice(0, MAX_COLLECTION_ENTRIES);
+                        for (var i = 0; i < keys.length; i++) {
+                            var k = keys[i];
+                            var desc = Object.getOwnPropertyDescriptor(val, k);
+                            // Do not execute user-defined getters merely to log an object.
+                            var entry = desc && (desc.get || desc.set)
+                                ? { key: k, value: { __type: 'accessor', __value: '[Getter/Setter]' } }
+                                : { key: k, value: serializeValue(val[k], seen, idCounter, depth + 1) };
+                            if (desc && (desc.get || desc.set)) {
+                                entry.accessor = [];
+                                if (desc.get) entry.accessor.push('get');
+                                if (desc.set) entry.accessor.push('set');
+                            }
+                            entries.push(entry);
+                        }
+                        var proto = Object.getPrototypeOf(val);
+                        var protoName = (proto && proto.constructor && proto.constructor.name !== 'Object') ? proto.constructor.name : null;
+                        return { __type: 'object', __value: entries, __proto: protoName, __id: myId };
+                    }
+
+                    return { __type: 'unknown', __value: String(val) };
+                }
+
                 function serializeArg(arg) {
-                    if (arg === undefined) return 'undefined';
-                    if (arg === null) return null;
-                    if (arg instanceof Error) {
-                        return arg.stack || (arg.name + ': ' + arg.message);
-                    }
-                    if (typeof arg === 'function') {
-                        return arg.toString();
-                    }
-                    if (typeof arg === 'object') {
-                        try { return JSON.stringify(arg); } catch (e) { return '[Object]'; }
-                    }
-                    return arg;
+                    var seen = new Map();
+                    var idCounter = { n: 0 };
+                    return serializeValue(arg, seen, idCounter, 0);
                 }
 
                 function sendToParent(method, args) {
                     try {
+                        if (!canSendToParent()) return;
                         window.parent.postMessage({
                             type: 'console',
                             method: method,
-                            args: Array.prototype.slice.call(args).map(serializeArg)
+                            args: Array.prototype.slice.call(args).slice(0, 20).map(serializeArg),
+                            token: __frameToken
                         }, '*');
                     } catch (e) {}
                 }
 
                 function sendRaw(method, argsArray) {
                     try {
+                        if (!canSendToParent()) return;
                         window.parent.postMessage({
                             type: 'console',
                             method: method,
-                            args: argsArray.map(serializeArg)
+                            args: argsArray.slice(0, 20).map(serializeArg),
+                            token: __frameToken
                         }, '*');
                     } catch (e) {}
                 }
@@ -93,7 +202,8 @@ class HTMLRenderer {
                 // console.clear() — parent clears its output buffer.
                 console.clear = function() {
                     try {
-                        window.parent.postMessage({ type: 'console', method: 'clear', args: [] }, '*');
+                        if (!canSendToParent()) return;
+                        window.parent.postMessage({ type: 'console', method: 'clear', args: [], token: __frameToken }, '*');
                     } catch (e) {}
                 };
 
@@ -177,7 +287,7 @@ class HTMLRenderer {
                 // REPL: execute commands sent from parent in this sandbox context
                 window.addEventListener('message', function(ev) {
                     if (ev.source !== window.parent) return;
-                    if (!ev.data || ev.data.type !== 'repl') return;
+                    if (!ev.data || ev.data.type !== 'repl' || ev.data.token !== __frameToken) return;
                     var id = ev.data.id;
                     var code = ev.data.code;
                     var result, isError = false;
@@ -188,34 +298,35 @@ class HTMLRenderer {
                         result = err.message;
                         isError = true;
                     }
-                    var payload = { type: 'repl-result', id: id, isError: isError };
-                    try {
-                        if (result === undefined) {
-                            payload.kind = 'undefined';
-                        } else if (result === null) {
-                            payload.kind = 'null'; payload.value = null;
-                        } else if (typeof result === 'object') {
-                            payload.kind = 'object';
-                            try { payload.value = JSON.stringify(result); }
-                            catch(_) { payload.value = '[Object]'; }
-                        } else {
-                            payload.kind = typeof result; payload.value = result;
-                        }
-                    } catch(_) {
-                        payload.kind = 'object'; payload.value = '[Object]';
+                    var payload = { type: 'repl-result', id: id, isError: isError, token: __frameToken };
+                    if (isError) {
+                        payload.value = result;
+                    } else if (result === undefined) {
+                        payload.kind = 'undefined';
+                    } else {
+                        payload.kind = 'rich';
+                        payload.value = serializeArg(result);
                     }
                     window.parent.postMessage(payload, '*');
                 });
             })();`;
 
     // Show build errors inline in the preview
+    const escapeHTML = (value) =>
+      String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     const errorBanner =
       pipelineErrors.length > 0
         ? pipelineErrors
             .map(
               (e) =>
                 `<div role="alert" style="background:#ffe6e6;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;font-family:monospace;">
-            <strong>Build error in ${e.path}:</strong><br>${e.message.replace(/</g, '&lt;')}
+            <strong>Build error in ${escapeHTML(e.path)}:</strong><br>${escapeHTML(e.message)}
           </div>`,
             )
             .join('')
@@ -276,7 +387,8 @@ ${jsContent}
   }
 
   updateFrame(payload = null) {
-    const completeDocument = this.buildCompleteDocument(payload);
+    this.frameToken = this._createFrameToken();
+    const completeDocument = this.buildCompleteDocument(payload, this.frameToken);
 
     if (completeDocument !== this.lastRenderedContent) {
       const dataUrl =
@@ -286,6 +398,12 @@ ${jsContent}
         this.lastRenderedContent = completeDocument;
       });
     }
+  }
+
+  _createFrameToken() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
   setHTML(html) {

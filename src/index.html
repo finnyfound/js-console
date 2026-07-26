@@ -292,6 +292,18 @@
           <button id="header-share" class="icon-btn" title="Share Code">
             <i data-lucide="share-2"></i>
           </button>
+          <a
+            id="header-report-issue"
+            class="icon-btn labeled"
+            href="https://github.com/finnyfound/js-console/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Report an issue on GitHub"
+            aria-label="Report an issue on GitHub (opens in a new tab)"
+          >
+            <i data-lucide="bug" aria-hidden="true"></i>
+            <span>Report issue</span>
+          </a>
           <button
             id="header-fullscreen"
             class="icon-btn"
@@ -371,6 +383,17 @@
         <button id="tm-share" class="icon-btn tm-item" title="Share Code">
           <i data-lucide="share-2"></i>
         </button>
+        <a
+          id="tm-report-issue"
+          class="icon-btn tm-item"
+          href="https://github.com/finnyfound/js-console/issues"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Report an issue on GitHub"
+          aria-label="Report an issue on GitHub (opens in a new tab)"
+        >
+          <i data-lucide="bug" aria-hidden="true"></i>
+        </a>
         <button
           id="tm-fullscreen"
           class="icon-btn tm-item"
@@ -532,7 +555,8 @@
                 <iframe
                   id="render-frame"
                   class="render-frame"
-                  sandbox="allow-scripts allow-forms"
+                  sandbox="allow-scripts"
+                  referrerpolicy="no-referrer"
                   title="HTML and CSS Output Render"
                 ></iframe>
               </div>

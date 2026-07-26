@@ -1057,6 +1057,42 @@ class JSConsoleApp {
     ready: 'Ready',
   };
 
+  static FRAME_PROTOCOL = {
+    maxMessagesPerSecond: 100,
+    maxArgs: 20,
+    maxDepth: 8,
+    maxNodes: 2000,
+    maxEntries: 100,
+    maxStringLength: 10000,
+    consoleMethods: new Set([
+      'log',
+      'error',
+      'warn',
+      'info',
+      'table',
+      'dir',
+      'clear',
+      'group-start',
+      'group-collapsed',
+      'group-end',
+    ]),
+  };
+
+  static SHARE_LIMITS = {
+    maxHashLength: 20000,
+    maxCompressedBytes: 15000,
+    maxDecodedBytes: 1000000,
+    maxFiles: 50,
+    maxPathLength: 240,
+    maxFileBytes: 200000,
+    maxTotalBytes: 1000000,
+    languages: new Set([
+      'javascript', 'jsx', 'typescript', 'tsx', 'html', 'css',
+      'preact-jsx', 'lit', 'svelte', 'vue', 'solid-jsx',
+      'json', 'markdown', 'plaintext',
+    ]),
+  };
+
   constructor() {
     this.editor = null;
     this.consoleEngine = window.consoleEngine;
@@ -1084,6 +1120,8 @@ class JSConsoleApp {
     this.isSwitchingTabs = false; // Flag to prevent execution during tab switches
     this.collapsedFolders = new Set();
     this._replCallbacks = new Map(); // Pending REPL result callbacks keyed by id
+    this._frameMessageWindowStart = Date.now();
+    this._frameMessageCount = 0;
     this._scrollRevealIntent = 0;
     this._scrollRevealResetTimer = null;
     this._scrollRevealTouchY = null;
@@ -1701,15 +1739,26 @@ declare function help(): void;
 
     // Listen for console messages and REPL results from iframe
     window.addEventListener('message', (event) => {
-      if (!event.data) return;
+      if (!event.data || typeof event.data !== 'object') return;
 
       // Only trust messages from our preview iframe; ignore embedders, popups, etc.
       const iframe = this.htmlRenderer?.renderFrame;
       if (!iframe || event.source !== iframe.contentWindow) return;
 
+      // The source WindowProxy survives iframe navigation. Require the
+      // capability generated with the current preview document as well.
+      if (event.data.token !== this.htmlRenderer.frameToken) return;
+      if (!this._allowFrameMessage()) return;
+
       if (event.data.type === 'console') {
         const { method, args } = event.data;
-        if (!Array.isArray(args)) return;
+        if (
+          !JSConsoleApp.FRAME_PROTOCOL.consoleMethods.has(method) ||
+          !Array.isArray(args) ||
+          args.length > JSConsoleApp.FRAME_PROTOCOL.maxArgs
+        ) {
+          return;
+        }
         if (
           !this.consoleEngine ||
           typeof this.consoleEngine.addOutput !== 'function'
@@ -1723,30 +1772,25 @@ declare function help(): void;
           return;
         }
 
-        // Parse arguments back to proper format
-        const parsedArgs = args.map((arg) => {
-          if (
-            typeof arg === 'string' &&
-            arg.startsWith('{') &&
-            arg.endsWith('}')
-          ) {
-            try {
-              return JSON.parse(arg);
-            } catch (e) {
-              return arg;
-            }
-          }
-          return arg;
-        });
-        this.consoleEngine.addOutput(method, parsedArgs);
+        try {
+          const parsedArgs = args.map((arg) => this._deserializeValue(arg));
+          this.consoleEngine.addOutput(method, parsedArgs);
+        } catch (_) {
+          this.consoleEngine.addOutput('warn', [
+            'Discarded an invalid preview-console message.',
+          ]);
+        }
       }
 
       if (event.data.type === 'repl-result') {
         const { id, isError, kind, value } = event.data;
+        if (typeof id !== 'string' || id.length > 128 || typeof isError !== 'boolean') {
+          return;
+        }
         const callback = this._replCallbacks.get(id);
         if (!callback) return;
         this._replCallbacks.delete(id);
-        callback(); // clear the safety timeout
+        callback();
 
         if (isError) {
           this.consoleEngine.addOutput('error', [value]);
@@ -1754,19 +1798,168 @@ declare function help(): void;
         }
         if (kind === 'undefined') return;
 
-        const parsed =
-          kind === 'object' && value !== '[Object]'
-            ? (() => {
-                try {
-                  return JSON.parse(value);
-                } catch (_) {
-                  return value;
-                }
-              })()
-            : value;
-        this.consoleEngine.addOutput('result', [parsed]);
+        try {
+          const parsed = kind === 'rich' ? this._deserializeValue(value) : value;
+          this.consoleEngine.addOutput('result', [parsed]);
+        } catch (_) {
+          this.consoleEngine.addOutput('error', ['REPL returned an invalid value.']);
+        }
       }
     });
+  }
+
+  _allowFrameMessage() {
+    const now = Date.now();
+    if (now - this._frameMessageWindowStart >= 1000) {
+      this._frameMessageWindowStart = now;
+      this._frameMessageCount = 0;
+    }
+    if (
+      this._frameMessageCount >=
+      JSConsoleApp.FRAME_PROTOCOL.maxMessagesPerSecond
+    ) {
+      return false;
+    }
+    this._frameMessageCount++;
+    return true;
+  }
+
+  _deserializeValue(serialized) {
+    if (!serialized || typeof serialized !== 'object' || !serialized.__type) {
+      if (typeof serialized === 'string') {
+        return serialized.slice(0, JSConsoleApp.FRAME_PROTOCOL.maxStringLength);
+      }
+      if (
+        serialized === null ||
+        typeof serialized === 'number' ||
+        typeof serialized === 'boolean'
+      ) {
+        return serialized;
+      }
+      throw new Error('Unsupported preview value');
+    }
+
+    const limits = JSConsoleApp.FRAME_PROTOCOL;
+    const refMap = new Map();
+    let nodes = 0;
+
+    const stringValue = (value) =>
+      String(value ?? '').slice(0, limits.maxStringLength);
+
+    const resolve = (node, depth = 0) => {
+      if (!node || typeof node !== 'object' || !node.__type) {
+        if (typeof node === 'string') return stringValue(node);
+        if (node === null || typeof node === 'number' || typeof node === 'boolean') {
+          return node;
+        }
+        throw new Error('Invalid preview value node');
+      }
+      if (++nodes > limits.maxNodes || depth > limits.maxDepth) {
+        return '[Preview value truncated]';
+      }
+
+      switch (node.__type) {
+        case 'null':
+          return null;
+        case 'undefined':
+          return undefined;
+        case 'string':
+          return stringValue(node.__value);
+        case 'number':
+          return typeof node.__value === 'number' ? node.__value : 0;
+        case 'boolean':
+          return typeof node.__value === 'boolean' ? node.__value : false;
+        case 'function':
+          return stringValue(node.__value);
+        case 'symbol':
+          return stringValue(node.__value);
+        case 'bigint':
+          return stringValue(node.__value);
+        case 'error': {
+          const errData = node.__value && typeof node.__value === 'object' ? node.__value : {};
+          const err = new Error(stringValue(errData.message));
+          err.name = stringValue(errData.name || 'Error');
+          if (errData.stack) err.stack = stringValue(errData.stack);
+          return err;
+        }
+        case 'date':
+          return new Date(stringValue(node.__value));
+        case 'regexp':
+          return new RegExp(
+            stringValue(node.__value?.source),
+            stringValue(node.__value?.flags).replace(/[^dgimsuvy]/g, ''),
+          );
+        case 'dom':
+          return stringValue(node.__value);
+        case 'circular':
+          return refMap.get(node.__ref) ?? '[Circular]';
+        case 'accessor':
+        case 'truncated':
+          return stringValue(node.__value);
+        case 'map': {
+          const map = new Map();
+          refMap.set(node.__id ?? -1, map);
+          if (Array.isArray(node.__value)) {
+            node.__value.slice(0, limits.maxEntries).forEach((entry) => {
+              if (!Array.isArray(entry) || entry.length !== 2) return;
+              map.set(resolve(entry[0], depth + 1), resolve(entry[1], depth + 1));
+            });
+          }
+          return map;
+        }
+        case 'set': {
+          const set = new Set();
+          refMap.set(node.__id ?? -1, set);
+          if (Array.isArray(node.__value)) {
+            node.__value.slice(0, limits.maxEntries).forEach((v) => {
+              set.add(resolve(v, depth + 1));
+            });
+          }
+          return set;
+        }
+        case 'typedarray': {
+          const allowedCtors = new Set([
+            'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array',
+            'Uint16Array', 'Int32Array', 'Uint32Array', 'Float32Array',
+            'Float64Array', 'BigInt64Array', 'BigUint64Array',
+          ]);
+          const values = Array.isArray(node.__value)
+            ? node.__value.slice(0, limits.maxEntries)
+            : [];
+          const Ctor = allowedCtors.has(node.__ctor) ? globalThis[node.__ctor] : Array;
+          return new Ctor(values);
+        }
+        case 'array': {
+          const arr = [];
+          if (node.__id !== undefined) refMap.set(node.__id, arr);
+          if (Array.isArray(node.__value)) {
+            node.__value.slice(0, limits.maxEntries).forEach((v, i) => {
+              arr[i] = resolve(v, depth + 1);
+            });
+          }
+          return arr;
+        }
+        case 'object': {
+          const obj = Object.create(null);
+          if (node.__id !== undefined) refMap.set(node.__id, obj);
+          if (Array.isArray(node.__value)) {
+            node.__value.slice(0, limits.maxEntries).forEach((entry) => {
+              if (entry && typeof entry === 'object' && 'key' in entry) {
+                const key = stringValue(entry.key);
+                if (!['__proto__', 'prototype', 'constructor'].includes(key)) {
+                  obj[key] = resolve(entry.value, depth + 1);
+                }
+              }
+            });
+          }
+          return obj;
+        }
+        default:
+          return stringValue(node.__value);
+      }
+    };
+
+    return resolve(serialized);
   }
 
   setupTabSwitching() {
@@ -3603,7 +3796,15 @@ declare function help(): void;
         }, 5000);
         this._replCallbacks.set(id, () => clearTimeout(timeout));
 
-        iframe.contentWindow.postMessage({ type: 'repl', id, code }, '*');
+        const token = this.htmlRenderer?.frameToken;
+        if (!token) {
+          clearTimeout(timeout);
+          this._replCallbacks.delete(id);
+          this.consoleEngine.addOutput('error', ['Preview is not ready.']);
+          replInput.value = '';
+          return;
+        }
+        iframe.contentWindow.postMessage({ type: 'repl', id, code, token }, '*');
         replInput.value = '';
       }
 
@@ -3875,33 +4076,73 @@ declare function help(): void;
     this.updateStatus('Loading shared project…');
     try {
       const encoded = hash.slice('#project='.length);
+      const limits = JSConsoleApp.SHARE_LIMITS;
+      if (hash.length > limits.maxHashLength) {
+        throw new Error('Shared project URL is too large');
+      }
+
+      const approved = window.confirm(
+        'This shared project may contain untrusted code. Load it into the editor without running it?',
+      );
+      if (!approved) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        this.updateStatus('Shared project not loaded');
+        return false;
+      }
+
       let json;
 
       if (encoded.startsWith('br:')) {
         const brotli = await getBrotli();
-        const decompressed = brotli.decompress(fromBase64Url(encoded.slice(3)));
+        const compressed = fromBase64Url(encoded.slice(3));
+        if (compressed.length > limits.maxCompressedBytes) {
+          throw new Error('Shared project payload is too large');
+        }
+        const decompressed = brotli.decompress(compressed);
+        if (decompressed.length > limits.maxDecodedBytes) {
+          throw new Error('Shared project expands beyond the allowed size');
+        }
         json = new TextDecoder().decode(decompressed);
       } else {
         // Legacy btoa format
+        if (encoded.length > limits.maxHashLength) {
+          throw new Error('Shared project payload is too large');
+        }
         json = decodeURIComponent(escape(atob(encoded)));
       }
 
+      if (json.length > limits.maxDecodedBytes) {
+        throw new Error('Shared project content is too large');
+      }
       const data = JSON.parse(json);
-      if (!Array.isArray(data) || data.length === 0) return false;
+      if (
+        !Array.isArray(data) ||
+        data.length === 0 ||
+        data.length > limits.maxFiles
+      ) {
+        return false;
+      }
 
       const files = data
         .filter(
           (f) =>
             typeof f.p === 'string' &&
             typeof f.l === 'string' &&
-            typeof f.c === 'string',
+            typeof f.c === 'string' &&
+            this._isSafeSharedPath(f.p) &&
+            limits.languages.has(f.l) &&
+            f.c.length <= limits.maxFileBytes,
         )
         .map((f) => ({
           path: f.p,
           language: f.l,
           content: f.c,
         }));
-      if (files.length === 0) return false;
+      const totalBytes = files.reduce(
+        (total, file) => total + file.content.length,
+        0,
+      );
+      if (files.length === 0 || totalBytes > limits.maxTotalBytes) return false;
 
       this.stateManager.setState('files', files);
       this.switchFile(files[0].path);
@@ -3910,13 +4151,39 @@ declare function help(): void;
         '',
         window.location.pathname + window.location.search,
       );
-      this.render();
-      this.updateStatus('Shared project loaded');
+      // Opening a share link is not permission to execute its code. Leave a
+      // blank sandbox until the user intentionally presses Run.
+      this.htmlRenderer?.updateFrame({
+        html: '',
+        css: '',
+        js: '',
+        importMap: null,
+        errors: [],
+      });
+      this.showToast('Shared project loaded — review it, then press Run', {
+        icon: 'info',
+        duration: 5000,
+      });
+      this.updateStatus('Shared project loaded — not executed');
       return true;
     } catch (e) {
       this.updateStatus('Failed to load shared project');
       return false;
     }
+  }
+
+  _isSafeSharedPath(path) {
+    if (
+      typeof path !== 'string' ||
+      path.length === 0 ||
+      path.length > JSConsoleApp.SHARE_LIMITS.maxPathLength ||
+      path.includes('\\') ||
+      path.includes('\0') ||
+      path.startsWith('/')
+    ) {
+      return false;
+    }
+    return path.split('/').every((part) => part && part !== '.' && part !== '..');
   }
 
   // ========== Welcome Picker (first visit) ==========
@@ -4293,7 +4560,7 @@ declare function help(): void;
     bar.appendChild(closeBtn);
 
     const frame = document.createElement('iframe');
-    frame.sandbox = 'allow-scripts allow-forms';
+    frame.sandbox = 'allow-scripts';
     frame.title = 'Fullscreen Preview';
 
     container.appendChild(bar);

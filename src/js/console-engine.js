@@ -179,6 +179,14 @@ class ConsoleEngine {
     if (typeof value === 'string') return value;
     if (typeof value === 'function') return value.toString();
     if (typeof value === 'object') {
+      if (value instanceof Date) return value.toISOString();
+      if (value instanceof RegExp) return value.toString();
+      if (value instanceof Map) return `Map(${value.size})`;
+      if (value instanceof Set) return `Set(${value.size})`;
+      if (value instanceof Promise) return 'Promise {<pending>}';
+      if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+        return `${value.constructor.name}(${value.length})`;
+      }
       try {
         return JSON.stringify(value, null, 2);
       } catch (e) {
@@ -317,9 +325,10 @@ class ConsoleEngine {
         item.type === 'error'
       ) {
         const rawArgs = item.rawArgs || [];
+        const seen = new WeakSet();
         rawArgs.forEach((arg, i) => {
           if (i > 0) content.appendChild(document.createTextNode(' '));
-          content.appendChild(this.createValueNode(arg));
+          content.appendChild(this.createValueNode(arg, seen, 0));
         });
       } else {
         item.content.forEach((text, i) => {
@@ -341,7 +350,7 @@ class ConsoleEngine {
     consoleLog.scrollTop = consoleLog.scrollHeight;
   }
 
-  createValueNode(value) {
+  createValueNode(value, seen = new WeakSet(), depth = 0) {
     if (value === null) return this.createPrimitiveNode('null', 'null');
     if (value === undefined)
       return this.createPrimitiveNode('undefined', 'undefined');
@@ -369,12 +378,36 @@ class ConsoleEngine {
       return this.createDOMNode(value);
     }
 
+    if (value instanceof Date) {
+      return this.createPrimitiveNode(value.toISOString(), 'string');
+    }
+
+    if (value instanceof RegExp) {
+      return this.createPrimitiveNode(value.toString(), 'string');
+    }
+
+    if (value instanceof Promise) {
+      return this.createPrimitiveNode('Promise {<pending>}', 'function');
+    }
+
+    if (value instanceof Map) {
+      return this.createExpandableNode(value, 'map', seen, depth);
+    }
+
+    if (value instanceof Set) {
+      return this.createExpandableNode(value, 'set', seen, depth);
+    }
+
+    if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+      return this.createExpandableNode(value, 'typedarray', seen, depth);
+    }
+
     if (Array.isArray(value)) {
-      return this.createExpandableNode(value, 'array');
+      return this.createExpandableNode(value, 'array', seen, depth);
     }
 
     if (typeof value === 'object') {
-      return this.createExpandableNode(value, 'object');
+      return this.createExpandableNode(value, 'object', seen, depth);
     }
 
     return this.createPrimitiveNode(String(value), 'string');
@@ -401,7 +434,14 @@ class ConsoleEngine {
     return span;
   }
 
-  createExpandableNode(value, kind) {
+  createExpandableNode(value, kind, seen = new WeakSet(), depth = 0) {
+    const MAX_DEPTH = 5;
+
+    if (seen.has(value)) {
+      return this.createPrimitiveNode('[Circular]', 'error');
+    }
+    seen.add(value);
+
     const wrapper = document.createElement('span');
     wrapper.className = 'console-inspector';
 
@@ -424,7 +464,17 @@ class ConsoleEngine {
       toggle.textContent = isOpen ? '▶' : '▼';
       if (!populated) {
         populated = true;
-        this.populateDetail(detail, value);
+        if (depth >= MAX_DEPTH) {
+          const maxRow = document.createElement('div');
+          maxRow.className = 'console-inspector-row';
+          const kSpan = document.createElement('span');
+          kSpan.className = 'console-inspector-key console-inspector-proto';
+          kSpan.textContent = '[[Max depth reached]]';
+          maxRow.appendChild(kSpan);
+          detail.appendChild(maxRow);
+        } else {
+          this.populateDetail(detail, value, kind, seen, depth);
+        }
       }
     });
 
@@ -442,6 +492,15 @@ class ConsoleEngine {
       }
       return `Array(${value.length})`;
     }
+    if (kind === 'map') {
+      return `Map(${value.size})`;
+    }
+    if (kind === 'set') {
+      return `Set(${value.size})`;
+    }
+    if (kind === 'typedarray') {
+      return `${value.constructor.name}(${value.length})`;
+    }
     const keys = Object.keys(value);
     if (keys.length <= 3) {
       const items = keys
@@ -455,25 +514,78 @@ class ConsoleEngine {
       : `{…} (${keys.length} keys)`;
   }
 
-  populateDetail(container, value) {
-    const entries = Array.isArray(value)
-      ? value.map((v, i) => [String(i), v])
-      : Object.entries(value);
+  populateDetail(container, value, kind, seen, depth) {
+    const LARGE_OBJECT_THRESHOLD = 100;
+    const MAX_VISIBLE_ENTRIES = 100;
 
-    entries.forEach(([key, val]) => {
+    let entries = [];
+    if (kind === 'array') {
+      entries = value.map((v, i) => [String(i), v]);
+    } else if (kind === 'map') {
+      entries = Array.from(value.entries()).map(([k, v]) => [
+        typeof k === 'object' ? JSON.stringify(k) : String(k),
+        v,
+      ]);
+    } else if (kind === 'set') {
+      let idx = 0;
+      for (const v of value) {
+        entries.push([String(idx++), v]);
+      }
+    } else if (kind === 'typedarray') {
+      entries = Array.from(value).map((v, i) => [String(i), v]);
+    } else {
+      entries = Object.entries(value);
+    }
+
+    const isLarge = entries.length > LARGE_OBJECT_THRESHOLD;
+    const visibleEntries = isLarge
+      ? entries.slice(0, MAX_VISIBLE_ENTRIES)
+      : entries;
+
+    visibleEntries.forEach(([key, val]) => {
       const row = document.createElement('div');
       row.className = 'console-inspector-row';
 
       const keySpan = document.createElement('span');
       keySpan.className = 'console-inspector-key';
+
+      if (kind === 'object') {
+        const desc = Object.getOwnPropertyDescriptor(value, key);
+        if (desc) {
+          if (desc.get || desc.set) {
+            const parts = [];
+            if (desc.get) parts.push('get');
+            if (desc.set) parts.push('set');
+            keySpan.textContent = `${key}: `;
+            const accessorSpan = document.createElement('span');
+            accessorSpan.className = 'console-inspector-proto';
+            accessorSpan.textContent = `(${parts.join(' ')}) `;
+            row.appendChild(keySpan);
+            row.appendChild(accessorSpan);
+            row.appendChild(this.createValueNode(val, seen, depth + 1));
+            container.appendChild(row);
+            return;
+          }
+        }
+      }
+
       keySpan.textContent = `${key}: `;
       row.appendChild(keySpan);
-
-      row.appendChild(this.createValueNode(val));
+      row.appendChild(this.createValueNode(val, seen, depth + 1));
       container.appendChild(row);
     });
 
-    if (Array.isArray(value)) {
+    if (isLarge) {
+      const moreRow = document.createElement('div');
+      moreRow.className = 'console-inspector-row';
+      const moreSpan = document.createElement('span');
+      moreSpan.className = 'console-inspector-proto';
+      moreSpan.textContent = `... ${entries.length - MAX_VISIBLE_ENTRIES} more entries`;
+      moreRow.appendChild(moreSpan);
+      container.appendChild(moreRow);
+    }
+
+    if (kind === 'array') {
       const lengthRow = document.createElement('div');
       lengthRow.className = 'console-inspector-row';
       const kSpan = document.createElement('span');
@@ -484,6 +596,23 @@ class ConsoleEngine {
         this.createPrimitiveNode(String(value.length), 'number'),
       );
       container.appendChild(lengthRow);
+    }
+
+    if (kind === 'object' || kind === 'array') {
+      const proto = Object.getPrototypeOf(value);
+      if (proto && proto !== Object.prototype && proto !== Array.prototype) {
+        const protoRow = document.createElement('div');
+        protoRow.className = 'console-inspector-row';
+        const protoKey = document.createElement('span');
+        protoKey.className = 'console-inspector-key console-inspector-proto';
+        protoKey.textContent = '[[Prototype]]: ';
+        protoRow.appendChild(protoKey);
+        const protoName = proto.constructor?.name || 'Object';
+        protoRow.appendChild(
+          this.createPrimitiveNode(protoName, 'function'),
+        );
+        container.appendChild(protoRow);
+      }
     }
   }
 

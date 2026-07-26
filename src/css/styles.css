@@ -1274,6 +1274,10 @@ body {
 .console-value-dom {
   color: #d7ba7d;
 }
+.console-value-error {
+  color: #f44747;
+  font-style: italic;
+}
 
 /* Object inspector */
 .console-inspector {
