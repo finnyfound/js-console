@@ -72,6 +72,11 @@
   --text-faint: #819a91;
   --text-heading: #1e2a24;
   --text-on-accent: #ffffff;
+  /* Compatibility aliases used by components and inspector styles. */
+  --text-primary: var(--text);
+  --text-tertiary: var(--text-muted);
+  --bg-primary: var(--bg-base);
+  --hover: var(--bg-hover);
 
   /* Accent */
   --accent: #819a91;
@@ -83,6 +88,7 @@
   --success-hover: #3d6642;
   --danger: #bf092f;
   --danger-hover: #a00828;
+  --error: var(--danger);
   --warning: #9a7a20;
 
   /* Console */
@@ -1281,7 +1287,7 @@ body {
 
 /* Object inspector */
 .console-inspector {
-  display: inline;
+  display: inline-block;
 }
 .console-inspector-toggle {
   cursor: pointer;

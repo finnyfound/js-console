@@ -1122,6 +1122,7 @@ class JSConsoleApp {
     this._replCallbacks = new Map(); // Pending REPL result callbacks keyed by id
     this._frameMessageWindowStart = Date.now();
     this._frameMessageCount = 0;
+    this._renderVersion = 0;
     this._scrollRevealIntent = 0;
     this._scrollRevealResetTimer = null;
     this._scrollRevealTouchY = null;
@@ -2199,8 +2200,15 @@ declare function help(): void;
   }
 
   render() {
-    const files = this.stateManager.getState('files') || [];
+    // Take a snapshot and associate it with this render. Compiler loading is
+    // asynchronous, so an older request must never replace a newer preview.
+    const files = (this.stateManager.getState('files') || []).map((file) => ({
+      path: file.path,
+      language: file.language,
+      content: file.content,
+    }));
     if (!window.buildPipeline || !window.htmlRenderer) return;
+    const renderVersion = ++this._renderVersion;
 
     // Lazy-load compilers for frameworks that need them
     const needsCompiler = files.some((f) =>
@@ -2208,15 +2216,24 @@ declare function help(): void;
     );
     if (needsCompiler) {
       window.buildPipeline.ensureCompilers(files).then(() => {
-        this._executeRender(files);
+        if (renderVersion === this._renderVersion) {
+          this._executeRender(files, renderVersion);
+        }
+      }).catch((err) => {
+        if (renderVersion === this._renderVersion) {
+          this.consoleEngine.addOutput('error', [
+            `[Build] Failed to load compiler: ${err.message}`,
+          ]);
+        }
       });
       return;
     }
 
-    this._executeRender(files);
+    this._executeRender(files, renderVersion);
   }
 
-  _executeRender(files) {
+  _executeRender(files, renderVersion = this._renderVersion) {
+    if (renderVersion !== this._renderVersion) return;
     try {
       this.showEmergencyStop();
       const loopProtection = !!this.consoleEngine?.getLoopProtection?.();
@@ -2231,14 +2248,18 @@ declare function help(): void;
         });
       }
 
-      window.htmlRenderer.updateFrame(payload);
+      if (renderVersion === this._renderVersion) {
+        window.htmlRenderer.updateFrame(payload);
+      }
     } catch (err) {
       this.consoleEngine.addOutput('error', [
         `[Build] Internal error: ${err.message}`,
       ]);
     } finally {
-      this.hideEmergencyStop();
-      this.updateShareButton();
+      if (renderVersion === this._renderVersion) {
+        this.hideEmergencyStop();
+        this.updateShareButton();
+      }
     }
   }
 
@@ -2533,6 +2554,13 @@ declare function help(): void;
       e.preventDefault();
       const rawName = input.value.trim();
       if (!rawName) return;
+      if (!this.stateManager.isSafeFilePath(rawName)) {
+        this.consoleEngine.addOutput('warn', [
+          'Use a relative file path without "." or ".." segments.',
+        ]);
+        hide();
+        return;
+      }
 
       const extMap = {
         js: 'javascript',
@@ -3095,6 +3123,10 @@ declare function help(): void;
     if (!fileName || !fileName.trim()) return;
 
     const fullPath = `${folderPath}/${fileName.trim()}`;
+    if (!this.stateManager.isSafeFilePath(fullPath)) {
+      this.updateStatus('Use a relative file path without "." or ".." segments');
+      return;
+    }
     const files = this.stateManager.getState('files') || [];
     if (files.some((f) => f.path === fullPath)) {
       this.updateStatus(`File "${fullPath}" already exists`);
@@ -3199,6 +3231,14 @@ declare function help(): void;
 
   renameFile(oldPath, newPath) {
     const files = this.stateManager.getState('files') || [];
+
+    if (!this.stateManager.isSafeFilePath(newPath)) {
+      this.consoleEngine.addOutput('warn', [
+        'Use a relative file path without "." or ".." segments.',
+      ]);
+      this.renderFileTabs();
+      return;
+    }
 
     if (files.find((f) => f.path === newPath)) {
       this.consoleEngine.addOutput('warn', [

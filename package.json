@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test test/build-pipeline.test.mjs",
     "preview": "vite preview",
     "serve": "vite preview"
   },
@@ -19,8 +20,8 @@
   "author": "Finny Kochummen",
   "license": "MIT",
   "devDependencies": {
-    "vite": "^4.4.5",
-    "@vitejs/plugin-legacy": "^4.1.1"
+    "@vitejs/plugin-legacy": "^8.2.2",
+    "vite": "^8.1.5"
   },
   "dependencies": {
     "monaco-editor": "^0.44.0"

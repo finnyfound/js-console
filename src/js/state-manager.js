@@ -11,6 +11,18 @@ class StateManager {
     appState: 'js-console-app-state',
   };
 
+  static STATE_LIMITS = {
+    maxFiles: 100,
+    maxPathLength: 240,
+    maxFileContentLength: 200000,
+    maxTotalContentLength: 1000000,
+    languages: new Set([
+      'javascript', 'jsx', 'typescript', 'tsx', 'html', 'css',
+      'preact-jsx', 'lit', 'svelte', 'vue', 'solid-jsx',
+      'json', 'markdown', 'plaintext',
+    ]),
+  };
+
   // Default state schema
   static DEFAULT_STATE = {
     version: StateManager.STATE_VERSION,
@@ -220,7 +232,13 @@ p {
     if (!state || typeof state !== 'object') return false;
     if (!state.preferences || !state.session) return false;
     // Must have the new files array — old codeContent states are handled by migrateState
-    if (!Array.isArray(state.files) || state.files.length === 0) return false;
+    if (
+      !Array.isArray(state.files) ||
+      state.files.length === 0 ||
+      state.files.length > StateManager.STATE_LIMITS.maxFiles
+    ) {
+      return false;
+    }
 
     // Validate required preference keys
     const requiredPrefs = ['theme', 'language'];
@@ -228,7 +246,42 @@ p {
       if (!(key in state.preferences)) return false;
     }
 
+    const paths = new Set();
+    let totalContentLength = 0;
+    for (const file of state.files) {
+      if (
+        !file ||
+        typeof file.path !== 'string' ||
+        typeof file.language !== 'string' ||
+        typeof file.content !== 'string' ||
+        !StateManager.STATE_LIMITS.languages.has(file.language) ||
+        !this.isSafeFilePath(file.path) ||
+        file.content.length > StateManager.STATE_LIMITS.maxFileContentLength ||
+        paths.has(file.path)
+      ) {
+        return false;
+      }
+      paths.add(file.path);
+      totalContentLength += file.content.length;
+      if (totalContentLength > StateManager.STATE_LIMITS.maxTotalContentLength) {
+        return false;
+      }
+    }
+
     return true;
+  }
+
+  isSafeFilePath(path) {
+    if (
+      path.length === 0 ||
+      path.length > StateManager.STATE_LIMITS.maxPathLength ||
+      path.includes('\\') ||
+      path.includes('\0') ||
+      path.startsWith('/')
+    ) {
+      return false;
+    }
+    return path.split('/').every((part) => part && part !== '.' && part !== '..');
   }
 
   /**
@@ -278,7 +331,7 @@ p {
       // Migration failed, use defaults
     }
 
-    return newState;
+    return this.validateState(newState) ? newState : this.createDefaultState();
   }
 
   /**

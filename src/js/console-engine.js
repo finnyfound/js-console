@@ -277,7 +277,7 @@ class ConsoleEngine {
       }
 
       const logEntry = document.createElement('div');
-      logEntry.className = `console-entry console-${item.type === 'dir' || item.type === 'result' ? 'result' : item.type === 'table' ? 'log' : item.type === 'group-start' ? 'log' : item.type === 'group-collapsed' ? 'log' : item.type}`;
+      logEntry.className = `console-entry ${this.getEntryClass(item.type)}`;
 
       if (item.type === 'group-start' || item.type === 'group-collapsed') {
         const groupEl = this.createGroupElement(item);
@@ -348,6 +348,17 @@ class ConsoleEngine {
     });
 
     consoleLog.scrollTop = consoleLog.scrollHeight;
+  }
+
+  getEntryClass(type) {
+    const classByType = {
+      dir: 'console-result',
+      result: 'console-result',
+      table: 'console-log',
+      'group-start': 'console-log',
+      'group-collapsed': 'console-log',
+    };
+    return classByType[type] || `console-${type}`;
   }
 
   createValueNode(value, seen = new WeakSet(), depth = 0) {
@@ -442,7 +453,7 @@ class ConsoleEngine {
     }
     seen.add(value);
 
-    const wrapper = document.createElement('span');
+    const wrapper = document.createElement('div');
     wrapper.className = 'console-inspector';
 
     const toggle = document.createElement('span');

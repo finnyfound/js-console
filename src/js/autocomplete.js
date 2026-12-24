@@ -508,7 +508,6 @@ class AutocompleteManager {
   show() {
     this.dropdown.style.display = 'block';
     this.isVisible = true;
-    this.positionDropdown();
   }
 
   hide() {

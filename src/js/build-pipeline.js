@@ -194,12 +194,6 @@ class BuildPipeline {
             compiledCode = this._transformRelativeImports(compiledCode, filePath, allFiles);
           }
 
-          // Remove export default (component class is already defined by compiler)
-          compiledCode = compiledCode.replace(
-            /export\s+default\s+\w+\s*;?\s*$/gm,
-            ''
-          );
-
           // Only instantiate the selected app entry. Imported Svelte
           // components are compiled into the merged module but must not mount
           // themselves just because they exist in the VFS.
@@ -237,10 +231,10 @@ class BuildPipeline {
           const componentVar = `_${componentName}_component`;
           const renderVar = `_${componentName}_render`;
 
-          const scopeId = (filePath || 'app')
+          const scopeId = `data-v-${(filePath || 'app')
             .replace(/\.[^.]+$/, '')
             .replace(/[^a-zA-Z0-9_-]/g, '-')
-            .toLowerCase();
+            .toLowerCase()}`;
           const { descriptor, errors: parseErrors } = this._vueCompiler.parse(
             code,
             { filename: filePath || 'App.vue' },
@@ -252,6 +246,7 @@ class BuildPipeline {
               error: firstError.message || String(firstError),
             };
           }
+          const hasScopedStyle = descriptor.styles.some((styleBlock) => styleBlock.scoped);
 
           let script = `const ${componentVar} = {};`;
           if (descriptor.scriptSetup) {
@@ -259,6 +254,7 @@ class BuildPipeline {
               id: scopeId,
               genDefaultAs: componentVar,
               inlineTemplate: Boolean(descriptor.template),
+              templateOptions: { scoped: hasScopedStyle },
             });
             script = compiled.content;
           } else if (descriptor.script) {
@@ -274,6 +270,7 @@ class BuildPipeline {
               id: scopeId,
               source: descriptor.template.content,
               filename: filePath || 'App.vue',
+              scoped: hasScopedStyle,
             });
 
             if (compiledTemplate.errors.length > 0) {
@@ -293,7 +290,27 @@ class BuildPipeline {
             )}\n${componentVar}.render = ${renderVar};`;
           }
 
-          const style = descriptor.styles.map((s) => s.content).join('\n');
+          const styleChunks = [];
+          for (const styleBlock of descriptor.styles) {
+            const compiledStyle = this._vueCompiler.compileStyle({
+              id: scopeId,
+              source: styleBlock.content,
+              filename: filePath || 'App.vue',
+              scoped: styleBlock.scoped,
+            });
+            if (compiledStyle.errors.length > 0) {
+              const firstError = compiledStyle.errors[0];
+              return {
+                code: '',
+                error:
+                  typeof firstError === 'string'
+                    ? firstError
+                    : firstError.message || String(firstError),
+              };
+            }
+            styleChunks.push(compiledStyle.code);
+          }
+          const style = styleChunks.join('\n');
 
           // Transform imports of other .vue files (remove them - components are in same scope)
           let transformedScript = script;
@@ -311,6 +328,8 @@ class BuildPipeline {
           const output = `
 ${transformedScript}
 ${templateCode}
+${hasScopedStyle ? `${componentVar}.__scopeId = ${JSON.stringify(scopeId)};` : ''}
+const ${this._vfsDefaultBinding(filePath)} = ${componentVar};
 ${style ? `;(function(){const s=document.createElement("style");s.textContent=${JSON.stringify(style)};document.head.appendChild(s)})();` : ''}${mountCode}`;
           return { code: output, error: null };
         } catch (err) {
@@ -357,33 +376,48 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
 
   async loadSvelteCompiler() {
     if (this._svelteCompiler) return;
-    try {
-      this._svelteCompiler = await import('https://esm.sh/svelte@4/compiler');
-    } catch (err) {
-      console.error('Failed to load Svelte compiler:', err);
+    if (!this._svelteCompilerLoad) {
+      this._svelteCompilerLoad = import('https://esm.sh/svelte@4/compiler')
+        .then((compiler) => {
+          this._svelteCompiler = compiler;
+        })
+        .finally(() => {
+          this._svelteCompilerLoad = null;
+        });
     }
+    return this._svelteCompilerLoad;
   }
 
   async loadVueCompiler() {
     if (this._vueCompiler) return;
-    try {
-      this._vueCompiler = await import('https://esm.sh/@vue/compiler-sfc@3');
-    } catch (err) {
-      console.error('Failed to load Vue compiler:', err);
+    if (!this._vueCompilerLoad) {
+      this._vueCompilerLoad = import('https://esm.sh/@vue/compiler-sfc@3')
+        .then((compiler) => {
+          this._vueCompiler = compiler;
+        })
+        .finally(() => {
+          this._vueCompilerLoad = null;
+        });
     }
+    return this._vueCompilerLoad;
   }
 
   async loadSolidPreset() {
     if (this._solidPresetLoaded) return;
-    try {
-      const mod = await import('https://esm.sh/babel-preset-solid@1');
-      if (typeof Babel !== 'undefined' && Babel.registerPreset) {
-        Babel.registerPreset('solid', mod.default || mod);
-        this._solidPresetLoaded = true;
-      }
-    } catch (err) {
-      console.error('Failed to load Solid preset:', err);
+    if (!this._solidPresetLoad) {
+      this._solidPresetLoad = import('https://esm.sh/babel-preset-solid@1')
+        .then((mod) => {
+          if (typeof Babel === 'undefined' || !Babel.registerPreset) {
+            throw new Error('Babel is not available to register the Solid preset.');
+          }
+          Babel.registerPreset('solid', mod.default || mod);
+          this._solidPresetLoaded = true;
+        })
+        .finally(() => {
+          this._solidPresetLoad = null;
+        });
     }
+    return this._solidPresetLoad;
   }
 
   /**
@@ -432,7 +466,12 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
       let match;
       const re = new RegExp(bareImportRe.source, 'g');
       while ((match = re.exec(file.content)) !== null) {
-        packages.add(match[1]);
+        const specifier = match[1];
+        // URL schemes are valid module specifiers, but are not npm packages
+        // and must not be redirected through esm.sh.
+        if (!specifier.includes(':') && !specifier.startsWith('//')) {
+          packages.add(specifier);
+        }
       }
     }
 
@@ -456,19 +495,23 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
 
   /**
    * Transform relative imports of VFS files to direct references.
-   * Since all files are merged into one module script, imports like
-   * `import X from './File.jsx'` should just reference X directly
-   * (it's defined in File.jsx's output which is in the same scope).
+   * Since all files are merged into one module script, relative imports are
+   * replaced with aliases to the matching declarations in their dependency.
    */
   _transformRelativeImports(code, currentPath, allFiles) {
     if (!allFiles || !currentPath) return code;
 
     // Match imports with 'from': import X from './File.jsx'
     let result = code.replace(
-      /import\s+[\s\S]*?\s+from\s*['"](\.{1,2}\/[^'"]+)['"]\s*;?/g,
-      (match, importedPath) => {
-        if (this._resolveRelativeImport(currentPath, importedPath, allFiles)) {
-          return '/* import removed - component in same scope */';
+      /import\s+((?:(?!\bimport\s)[\s\S])*?)\s+from\s*['"](\.{1,2}\/[^'"]+)['"]\s*;?/g,
+      (match, clause, importedPath) => {
+        const importedFile = this._resolveRelativeImport(
+          currentPath,
+          importedPath,
+          allFiles,
+        );
+        if (importedFile) {
+          return this._createVfsImportAliases(clause.trim(), importedFile);
         }
         return match;
       }
@@ -488,22 +531,172 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
     return result;
   }
 
+  _createVfsImportAliases(clause, importedFile) {
+    const bindings = this._getVfsExportBindings(importedFile);
+    const aliases = [];
+    let remainder = clause.trim();
+
+    const namespace = remainder.match(/^\*\s+as\s+(\w+)$/);
+    if (namespace) {
+      const entries = [...bindings.named.entries()].map(
+        ([exported, local]) => `${JSON.stringify(exported)}: ${local}`,
+      );
+      if (bindings.defaultName) entries.unshift(`default: ${bindings.defaultName}`);
+      return `const ${namespace[1]} = { ${entries.join(', ')} };`;
+    }
+
+    if (!remainder.startsWith('{')) {
+      const comma = remainder.indexOf(',');
+      const defaultLocal = (comma < 0 ? remainder : remainder.slice(0, comma)).trim();
+      if (
+        defaultLocal &&
+        bindings.defaultName &&
+        defaultLocal !== bindings.defaultOriginalName
+      ) {
+        aliases.push(`const ${defaultLocal} = ${bindings.defaultName};`);
+      }
+      remainder = comma < 0 ? '' : remainder.slice(comma + 1).trim();
+    }
+
+    const named = remainder.match(/^\{([\s\S]*)\}$/);
+    if (named) {
+      named[1].split(',').forEach((part) => {
+        const match = part.trim().match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+        if (!match) return;
+        const exported = match[1];
+        const local = match[2] || exported;
+        if (exported === 'default') {
+          if (bindings.defaultName && local !== bindings.defaultOriginalName) {
+            aliases.push(`const ${local} = ${bindings.defaultName};`);
+          }
+          return;
+        }
+        const source = bindings.named.get(exported) || exported;
+        if (source !== local) aliases.push(`const ${local} = ${source};`);
+      });
+    }
+
+    return aliases.length > 0
+      ? aliases.join('\n')
+      : '/* relative VFS import resolved in merged module scope */';
+  }
+
+  _getVfsExportBindings(file) {
+    const { content: code, path, language } = file;
+    const named = new Map();
+    let defaultName = null;
+    let defaultOriginalName = null;
+    const declarationRe = /(?:^|[;\n])\s*export\s+(?:const|let|var|function|class)\s+(\w+)/g;
+    let match;
+    while ((match = declarationRe.exec(code)) !== null) named.set(match[1], match[1]);
+
+    // `extends` is not a name: `export default class extends Base {}`.
+    const defaultDeclaration = code.match(
+      /(?:^|[;\n])\s*export\s+default\s+(?:(?:async\s+)?function\b(?:\s*\*)?|class\b)\s*(?!extends\b)([\w$]+)/,
+    );
+    if (defaultDeclaration) defaultOriginalName = defaultDeclaration[1];
+
+    // Only a bare identifier counts. When an operator follows, possibly on the
+    // next line, the default export is an expression with no original name.
+    const defaultReference = code.match(
+      /(?:^|[;\n])\s*export\s+default\s+([\w$]+)(?![\w$])(?!\s*[.,([`?*%&|^<>=+-])\s*?(?:;|\n|\/[/*]|$)/,
+    );
+    if (!defaultOriginalName && defaultReference) {
+      defaultOriginalName = defaultReference[1];
+    }
+
+    // Svelte and Vue SFCs are component modules even though their source does
+    // not contain a JavaScript `export default` declaration. Every default
+    // export is given a stable internal binding when the VFS modules are merged.
+    const hasDefaultExport =
+      language === 'svelte' ||
+      language === 'vue' ||
+      /(?:^|[;\n])\s*export\s+default\b/.test(code);
+    if (hasDefaultExport) {
+      defaultName = this._vfsDefaultBinding(path);
+      if (language === 'svelte' && !defaultOriginalName) {
+        defaultOriginalName = this._vfsComponentName(path);
+      }
+    }
+
+    const namedListRe = /(?:^|[;\n])\s*export\s*\{([^}]+)\}\s*;?/g;
+    while ((match = namedListRe.exec(code)) !== null) {
+      match[1].split(',').forEach((part) => {
+        const item = part.trim().match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+        if (item) named.set(item[2] || item[1], item[1]);
+      });
+    }
+
+    // `export { X as default }` is a default export too.
+    if (named.has('default')) {
+      defaultName = this._vfsDefaultBinding(path);
+      defaultOriginalName = named.get('default');
+      named.delete('default');
+    }
+
+    return { defaultName, defaultOriginalName, named };
+  }
+
   /**
    * Strip export declarations from code, converting them to regular declarations.
    * This is needed when merging multiple files into one module script.
    */
-  _stripExports(code) {
-    return code
-      // export default function X() {} → function X() {}
-      .replace(/^export\s+default\s+(function\s+\w+)/gm, '$1')
-      // export default class X {} → class X {}
-      .replace(/^export\s+default\s+(class\s+\w+)/gm, '$1')
-      // export default X → (remove, it's just a value expression)
-      .replace(/^export\s+default\s+[^;]+;?\s*$/gm, '')
+  _stripExports(code, filePath = '') {
+    const defaultBinding = this._vfsDefaultBinding(filePath);
+    let defaultLocalName = null;
+    let result = code
+      // Default functions and classes stay declarations, so they keep their
+      // hoisting. Named ones keep their name and get a VFS alias below;
+      // anonymous ones are named after the VFS binding.
+      .replace(
+        /(^|[;\n])\s*export\s+default\s+((?:async\s+)?function\b(?:\s*\*)?|class\b)\s*((?!extends\b)[\w$]+)?/gm,
+        (_, prefix, declaration, name) => {
+          if (name) defaultLocalName = name;
+          return `${prefix}${declaration} ${name || `${defaultBinding} `}`;
+        },
+      )
+      // Any other default export is an expression: an identifier, object,
+      // array, literal, call, arrow function, and so on.
+      .replace(
+        /(^|[;\n])\s*export\s+default\b\s*/gm,
+        (_, prefix) => `${prefix}const ${defaultBinding} = `,
+      )
       // export const/let/var/function/class X → const/let/var/function/class X
-      .replace(/^export\s+(const|let|var|function|class)\s+/gm, '$1 ')
-      // export { X, Y } or export { X as Y } → (remove)
-      .replace(/^export\s*\{[^}]*\}\s*;?\s*$/gm, '');
+      .replace(/(^|[;\n])\s*export\s+(const|let|var|function|class)\s+/gm, '$1$2 ')
+      // export { X, Y } or export { X as Y } → (remove), noting X as default
+      .replace(
+        /(^|[;\n])\s*export\s*\{([^}]*)\}\s*;?\s*$/gm,
+        (_, prefix, list) => {
+          const asDefault = list.match(/([\w$]+)\s+as\s+default\b/);
+          if (asDefault) defaultLocalName = asDefault[1];
+          return prefix;
+        },
+      );
+
+    if (defaultLocalName && defaultLocalName !== defaultBinding) {
+      result += `\nconst ${defaultBinding} = ${defaultLocalName};`;
+    }
+
+    return result;
+  }
+
+  _vfsDefaultBinding(filePath) {
+    const normalizedPath = this._normalizePath(filePath || 'module');
+    let hash = 5381;
+    for (const char of normalizedPath) {
+      hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+    }
+    return `__vfs_default_${hash.toString(36)}`;
+  }
+
+  _vfsComponentName(filePath) {
+    const baseName = String(filePath || 'App')
+      .split('/')
+      .pop()
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9_$]/g, '_')
+      .replace(/^(\d)/, '_$1');
+    return baseName.charAt(0).toUpperCase() + baseName.slice(1);
   }
 
   _isExecutableLanguage(language) {
@@ -764,7 +957,7 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
   _buildModuleScript(jsFiles, needsLoopSafetySetup = false) {
     if (jsFiles.length === 0) return '';
     if (jsFiles.length === 1) {
-      const code = this._stripExports(jsFiles[0].code);
+      const code = this._stripExports(jsFiles[0].code, jsFiles[0].path);
       return needsLoopSafetySetup ? BuildPipeline.getLoopSafetySetup() + code : code;
     }
 
@@ -781,6 +974,7 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
     const moduleImports = new Map();
     const sideEffects = new Set();
     const bodies = [];
+    const defaultAliases = new Set();
     let hasUseStrict = false;
 
     for (const { path, code } of jsFiles) {
@@ -795,7 +989,15 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
       });
 
       // Strip exports since all files are merged into one module scope
-      body = this._stripExports(body);
+      body = this._stripExports(body, path);
+
+      // Files importing the same default under the same name share one alias;
+      // declaring it again in the merged scope would be a syntax error.
+      body = body.replace(/^const [\w$]+ = __vfs_default_\w+;/gm, (alias) => {
+        if (defaultAliases.has(alias)) return '';
+        defaultAliases.add(alias);
+        return alias;
+      });
 
       const trimmed = body.trim();
       if (trimmed) bodies.push(`// --- ${path} ---\n${trimmed}`);
@@ -1078,10 +1280,9 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
    * Rewrites loop and array-iteration patterns to call __checkLoop(), which
    * throws a RangeError after a fixed iteration count or wall-clock budget.
    *
-   * Known limitation: this is a regex-based transform and does not understand
-   * string literals, template literals, comments, or regex literals. Patterns
-   * that look like loops inside those constructs will be rewritten too.
-   * Replacing this with an AST transform is tracked as a separate task.
+   * Uses Babel's AST when it is available, so comments and string literals are
+   * never mistaken for source code. The regex fallback keeps basic JavaScript
+   * working while the compiler has not loaded yet.
    */
   static applyLoopSafety(code) {
     return BuildPipeline.getLoopSafetySetup() + BuildPipeline.applyLoopChecks(code);
@@ -1092,6 +1293,49 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
    * Used when merging multiple files to avoid duplicate variable declarations.
    */
   static applyLoopChecks(code) {
+    if (typeof Babel !== 'undefined' && typeof Babel.transform === 'function') {
+      try {
+        const result = Babel.transform(code, {
+          sourceType: 'module',
+          configFile: false,
+          babelrc: false,
+          plugins: [
+            ({ types: t }) => ({
+              visitor: {
+                ForStatement: BuildPipeline._addLoopGuard(t),
+                ForInStatement: BuildPipeline._addLoopGuard(t),
+                ForOfStatement: BuildPipeline._addLoopGuard(t),
+                WhileStatement: BuildPipeline._addLoopGuard(t),
+                DoWhileStatement: BuildPipeline._addLoopGuard(t),
+              },
+            }),
+          ],
+        });
+        return result.code;
+      } catch (_) {
+        // Fall through to the conservative compatibility transform below.
+      }
+    }
+
+    return BuildPipeline.applyLoopChecksWithRegex(code);
+  }
+
+  static _addLoopGuard(t) {
+    return (path) => {
+      const guard = t.expressionStatement(
+        t.callExpression(t.identifier('__checkLoop'), []),
+      );
+      const body = path.get('body');
+
+      if (body.isBlockStatement()) {
+        body.unshiftContainer('body', guard);
+      } else {
+        body.replaceWith(t.blockStatement([guard, body.node]));
+      }
+    };
+  }
+
+  static applyLoopChecksWithRegex(code) {
     return code
       .replace(/(for\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
       .replace(/(while\s*\([^)]*\)\s*\{)/gi, '$1 __checkLoop();')
