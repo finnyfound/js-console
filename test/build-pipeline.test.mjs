@@ -151,7 +151,7 @@ test('runs a single file that has an expression default export', async () => {
   assert.equal(result, 1);
 });
 
-test('pins framework runtimes to the major their compiler targets', () => {
+test('pins framework runtimes to a known major', () => {
   const { imports } = pipeline.buildImportMap([
     {
       language: 'solid-jsx',
@@ -161,6 +161,14 @@ test('pins framework runtimes to the major their compiler targets', () => {
         'import { onMount } from "svelte";',
         'import { noop } from "svelte/internal";',
         'import { ref } from "vue";',
+        'import React from "react";',
+        'import { jsx } from "react/jsx-runtime";',
+        'import { createRoot } from "react-dom/client";',
+        'import { h } from "preact";',
+        'import { useState } from "preact/hooks";',
+        'import { html } from "lit";',
+        'import { property } from "lit/decorators.js";',
+        'import old from "react@18";',
         'import _ from "lodash";',
         'import get from "lodash/get";',
         'import x from "@scope/pkg/sub";',
@@ -174,6 +182,14 @@ test('pins framework runtimes to the major their compiler targets', () => {
     svelte: 'https://esm.sh/svelte@4',
     'svelte/internal': 'https://esm.sh/svelte@4/internal',
     vue: 'https://esm.sh/vue@3',
+    react: 'https://esm.sh/react@19',
+    'react/jsx-runtime': 'https://esm.sh/react@19/jsx-runtime',
+    'react-dom/client': 'https://esm.sh/react-dom@19/client',
+    preact: 'https://esm.sh/preact@11',
+    'preact/hooks': 'https://esm.sh/preact@11/hooks',
+    lit: 'https://esm.sh/lit@3',
+    'lit/decorators.js': 'https://esm.sh/lit@3/decorators.js',
+    'react@18': 'https://esm.sh/react@18',
     lodash: 'https://esm.sh/lodash',
     'lodash/get': 'https://esm.sh/lodash/get',
     '@scope/pkg/sub': 'https://esm.sh/@scope/pkg/sub',
@@ -347,4 +363,25 @@ test('updates references when a file is renamed', () => {
     pipeline.renameReferences(files, 'style.css', 'theme.css').get('index.html'),
     /href="theme\.css"/,
   );
+});
+
+test('lists the modules the preview loads over the network', () => {
+  const { remoteModules } = pipeline.process(
+    toFiles({
+      'index.html': '<script type="module" src="app.js"></script>',
+      'app.js': [
+        "import _ from 'lodash';",
+        "import confetti from 'https://cdn.example/confetti.js';",
+        "import { a } from './util.js';",
+      ].join('\n'),
+      'util.js': 'export const a = 1;',
+    }),
+  );
+  assert.deepEqual(remoteModules, [
+    { name: 'lodash', url: 'https://esm.sh/lodash' },
+    {
+      name: 'https://cdn.example/confetti.js',
+      url: 'https://cdn.example/confetti.js',
+    },
+  ]);
 });

@@ -2253,7 +2253,7 @@ declare function help(): void;
     const renderVersion = ++this._renderVersion;
 
     // Lazy-load compilers for frameworks that need them
-    const needsCompiler = files.some((f) =>
+    const needsCompiler = files.find((f) =>
       ['svelte', 'vue', 'solid-jsx'].includes(f.language),
     );
     if (needsCompiler) {
@@ -2263,9 +2263,14 @@ declare function help(): void;
         }
       }).catch((err) => {
         if (renderVersion === this._renderVersion) {
-          this.consoleEngine.addOutput('error', [
-            `[Build] Failed to load compiler: ${err.message}`,
-          ]);
+          const message = `Failed to load compiler: ${err.message}`;
+          this.consoleEngine.addOutput('error', [`[Build] ${message}`]);
+          window.htmlRenderer.updateFrame({
+            html: '',
+            css: '',
+            js: '',
+            errors: [{ path: needsCompiler.path, message }],
+          });
         }
       });
       return;

@@ -8,9 +8,18 @@
  *   - Scan JS imports and build an importmap pointing to esm.sh
  */
 class BuildPipeline {
-  // Compiled output only runs on the runtime its compiler targets, so these
-  // majors must match the compiler versions loaded from esm.sh below.
-  static COMPILED_FRAMEWORK_MAJORS = { svelte: 4, vue: 3, 'solid-js': 1 };
+  // Framework majors the templates are written for, so a new major release
+  // cannot break existing projects. Svelte, Vue and Solid must also match the
+  // compiler versions loaded from esm.sh below.
+  static FRAMEWORK_MAJORS = {
+    react: 19,
+    'react-dom': 19,
+    preact: 11,
+    lit: 3,
+    svelte: 4,
+    vue: 3,
+    'solid-js': 1,
+  };
 
   /**
    * Babel preset for JSX. The automatic runtime imports what JSX needs, so a
@@ -475,12 +484,28 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
     const imports = {};
     for (const pkg of packages) {
       const [name, ...subpath] = pkg.split('/');
-      const major = BuildPipeline.COMPILED_FRAMEWORK_MAJORS[name];
+      const major = BuildPipeline.FRAMEWORK_MAJORS[name];
       const versioned = major ? [`${name}@${major}`, ...subpath].join('/') : pkg;
       imports[pkg] = `https://esm.sh/${versioned}`;
     }
 
     return { imports };
+  }
+
+  /**
+   * Modules the preview loads over the network, so it can name the one that
+   * failed: browsers report a failed static import without saying which.
+   *
+   * @returns {Array<{name: string, url: string}>}
+   */
+  _listRemoteModules(codeFiles, packageImports) {
+    const remote = new Map(Object.entries(packageImports));
+    for (const file of codeFiles) {
+      for (const specifier of BuildPipeline.scanImports(file.content)) {
+        if (/^https?:/i.test(specifier)) remote.set(specifier, specifier);
+      }
+    }
+    return [...remote].map(([name, url]) => ({ name, url }));
   }
 
   // Static `import`/`export ... from` statements. The clause may span lines but
@@ -1072,6 +1097,7 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
     // Build import map from transpiled output so compiler-injected imports
     // (e.g. svelte/internal/disclose-version) are naturally discovered
     const imports = this.buildImportMap(transpiledCodeFiles)?.imports || {};
+    const remoteModules = this._listRemoteModules(transpiledCodeFiles, imports);
     for (const module of modules) {
       if (!inlined.has(module.path)) {
         imports[this._moduleSpecifier(module.path)] = this._moduleUrl(module);
@@ -1079,7 +1105,7 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
     }
     const importMap = Object.keys(imports).length > 0 ? { imports } : null;
 
-    return { html, css, js, importMap, errors };
+    return { html, css, js, importMap, errors, remoteModules };
   }
 
   /** Project stylesheets that scripts pull in with `import './x.css'`. */

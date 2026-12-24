@@ -19,9 +19,95 @@ class HTMLRenderer {
   }
 
   /**
+   * Preview script that shows runtime errors and failed loads in the page and
+   * the console. It must run before any user script. A failed static import
+   * only fires an `error` event on its <script>, which does not bubble and
+   * names no module, so the event is captured and each module is requested
+   * again to find the one that failed.
+   */
+  static errorReporter(remoteModules = []) {
+    // `<` is escaped so a module name cannot close the <script> element.
+    const modules = JSON.stringify(remoteModules).replace(/</g, '\\u003c');
+    return `
+            (function() {
+                var remoteModules = ${modules};
+                var logError = console.error;
+                var PROBE_TIMEOUT_MS = 10000;
+                var reportedModules = false;
+
+                function report(title, message) {
+                    logError(title + ': ' + message);
+                    var box = document.createElement('div');
+                    box.setAttribute('role', 'alert');
+                    box.style.cssText = 'background:#ffe6e6;color:#5c0011;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;';
+                    var heading = document.createElement('strong');
+                    heading.textContent = title + ': ';
+                    box.appendChild(heading);
+                    box.appendChild(document.createTextNode(message));
+                    (document.body || document.documentElement).appendChild(box);
+                }
+
+                // Resolves to why the module cannot be loaded, or null if it can.
+                function probe(module) {
+                    var controller = new AbortController();
+                    var timer = setTimeout(function() { controller.abort(); }, PROBE_TIMEOUT_MS);
+                    return fetch(module.url, { signal: controller.signal }).then(function(response) {
+                        if (response.ok) return null;
+                        return response.text().then(function(text) {
+                            return 'HTTP ' + response.status + (text ? ', ' + text.trim().slice(0, 200) : '');
+                        });
+                    }).catch(function() {
+                        return 'no response from the server';
+                    }).then(function(reason) {
+                        clearTimeout(timer);
+                        return reason && { module: module, reason: reason };
+                    });
+                }
+
+                function reportFailedModules() {
+                    if (reportedModules) return;
+                    reportedModules = true;
+                    Promise.all(remoteModules.map(probe)).then(function(results) {
+                        var failures = results.filter(Boolean);
+                        failures.forEach(function(failure) {
+                            var name = failure.module.name;
+                            var url = failure.module.url;
+                            report('Could not load package', name + (name === url ? '' : ' from ' + url) + ' (' + failure.reason + ')');
+                        });
+                        if (failures.length === 0) {
+                            report('Could not load a module', remoteModules.length
+                                ? 'one of these packages, or something it imports, failed to load: ' + remoteModules.map(function(m) { return m.name; }).join(', ')
+                                : 'an imported file failed to load.');
+                        }
+                    });
+                }
+
+                window.addEventListener('error', function(event) {
+                    var source = event.target;
+                    if (source && source !== window && source.tagName) {
+                        if (source.tagName !== 'SCRIPT') return;
+                        var src = source.getAttribute('src');
+                        if (src) report('Could not load script', src);
+                        else reportFailedModules();
+                        return;
+                    }
+                    var message = (event.error && event.error.message) || event.message || 'Unknown error';
+                    // Project files loaded with import() fail with this message,
+                    // which only holds the file's encoded address.
+                    if (message.indexOf('dynamically imported module') !== -1 || message.indexOf('Importing a module script failed') !== -1) {
+                        reportFailedModules();
+                        return;
+                    }
+                    report('JavaScript Error', message);
+                }, true);
+            })();`;
+  }
+
+  /**
    * Build the complete iframe document.
-   * When called with a pipeline payload ({ html, css, js, importMap, errors })
-   * it uses that data directly. Otherwise falls back to the legacy content properties.
+   * When called with a pipeline payload ({ html, css, js, importMap, errors,
+   * remoteModules }) it uses that data directly. Otherwise falls back to the
+   * legacy content properties.
    */
   buildCompleteDocument(payload = null, frameToken = this.frameToken) {
     const htmlContent = payload ? payload.html : this.htmlContent;
@@ -339,18 +425,7 @@ class HTMLRenderer {
     // Use type="module" so ES imports inside user JS work
     const userScriptTag =
       jsContent || this.customScripts.length
-        ? `<script>
-window.addEventListener('error', function(event) {
-    const msg = event.error ? event.error.message : event.message;
-    console.error('Script error: ' + msg);
-    const d = document.createElement('div');
-    d.role = 'alert';
-    d.style = 'background:#ffe6e6;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;';
-    d.innerHTML = '<strong>JavaScript Error:</strong> ' + (msg || '').replace(/</g,'&lt;');
-    document.body.appendChild(d);
-});
-</script>
-<script type="module">
+        ? `<script type="module">
 ${this.customScripts.join('\n')}
 ${jsContent}
 </script>`
@@ -377,10 +452,11 @@ ${jsContent}
     <style>${allStyles}</style>
     <script>${consoleProxy}</script>
     <script>${helperBootstrap}</script>
+    <script>${HTMLRenderer.errorReporter(payload?.remoteModules)}</script>
 </head>
 <body>
     ${errorBanner}
-    ${htmlContent || '<p><em>No HTML content. Switch to index.html and add some markup.</em></p>'}
+    ${htmlContent || (errorBanner ? '' : '<p><em>No HTML content. Switch to index.html and add some markup.</em></p>')}
     ${userScriptTag}
 </body>
 </html>`;
