@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectTemplate } from '../src/js/template-detection.js';
+import { changedFiles, detectTemplate } from '../src/js/template-detection.js';
 
 const file = (path, language, content = path) => ({ path, language, content });
 const page = [file('index.html', 'html', 'vanilla page'), file('main.js', 'javascript', 'vanilla js')];
@@ -35,4 +35,14 @@ test('recognises plain templates by the files left unchanged', () => {
 test('falls back to the plain template for anything else', () => {
   assert.equal(detect([file('x.js', 'javascript', 'mine')]), 'vanilla');
   assert.equal(detect([]), 'vanilla');
+});
+
+test('lists only files that hold work a template would replace', () => {
+  assert.deepEqual(changedFiles(page, page), []);
+  assert.deepEqual(changedFiles([page[0]], page), []);
+  assert.deepEqual(changedFiles([file('a.js', 'javascript', 'x\r\ny')], [file('a.js', 'javascript', 'x\ny')]), []);
+  assert.deepEqual(
+    changedFiles([page[0], file('main.js', 'javascript', 'edited'), file('new.js', 'javascript', '')], page),
+    ['main.js', 'new.js'],
+  );
 });

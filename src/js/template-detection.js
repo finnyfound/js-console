@@ -10,6 +10,17 @@ const TEMPLATE_BY_LANGUAGE = [
   ['typescript', 'typescript'],
 ];
 
+/** Paths of the files that were edited or added since the originals. */
+export function changedFiles(files, originals) {
+  const text = (content) => content.replace(/\r\n/g, '\n');
+  return files
+    .filter((file) => {
+      const original = originals.find(({ path }) => path === file.path);
+      return !original || text(original.content) !== text(file.content);
+    })
+    .map((file) => file.path);
+}
+
 /**
  * Work out which starter template a project came from, for projects that don't
  * record one: those saved before it was stored, or opened from an older link.

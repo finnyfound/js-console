@@ -1,4 +1,4 @@
-import { detectTemplate } from './template-detection.js';
+import { changedFiles, detectTemplate } from './template-detection.js';
 
 // ========== Brotli-wasm lazy loader ==========
 let _brotliInstance = null;
@@ -65,7 +65,6 @@ class JSConsoleApp {
         '--text-faint': '#748b82',
         '--text-heading': '#1e2a24',
         '--text-on-accent': '#1e2a24',
-        '--text-on-success': '#ffffff',
         '--accent': '#819A91',
         '--accent-hover': '#6b8578',
         '--accent-light': '#A7C1A8',
@@ -140,7 +139,6 @@ class JSConsoleApp {
         '--text-faint': '#9a815e',
         '--text-heading': '#2e2018',
         '--text-on-accent': '#2e2018',
-        '--text-on-success': '#ffffff',
         '--accent': '#B79B6F',
         '--accent-hover': '#9a7f55',
         '--accent-light': '#d4bc96',
@@ -215,7 +213,6 @@ class JSConsoleApp {
         '--text-faint': '#5f89ba',
         '--text-heading': '#0e2a3e',
         '--text-on-accent': '#ffffff',
-        '--text-on-success': '#ffffff',
         '--accent': '#176B87',
         '--accent-hover': '#0e5570',
         '--accent-light': '#86B6F6',
@@ -290,7 +287,6 @@ class JSConsoleApp {
         '--text-faint': '#bc6f92',
         '--text-heading': '#2a1020',
         '--text-on-accent': '#ffffff',
-        '--text-on-success': '#ffffff',
         '--accent': '#8B4068',
         '--accent-hover': '#723055',
         '--accent-light': '#D880A8',
@@ -365,7 +361,6 @@ class JSConsoleApp {
         '--text-faint': '#9679bc',
         '--text-heading': '#1a1030',
         '--text-on-accent': '#ffffff',
-        '--text-on-success': '#ffffff',
         '--accent': '#6B4FA0',
         '--accent-hover': '#563e88',
         '--accent-light': '#A888D0',
@@ -440,7 +435,6 @@ class JSConsoleApp {
         '--text-faint': '#768aa3',
         '--text-heading': '#112D4E',
         '--text-on-accent': '#ffffff',
-        '--text-on-success': '#ffffff',
         '--accent': '#3F72AF',
         '--accent-hover': '#2e5a90',
         '--accent-light': '#7aa0d0',
@@ -515,7 +509,6 @@ class JSConsoleApp {
         '--text-faint': '#607b97',
         '--text-heading': '#e4e4e7',
         '--text-on-accent': '#132440',
-        '--text-on-success': '#132440',
         '--accent': '#3B9797',
         '--accent-hover': '#4db8b8',
         '--accent-light': '#4db8b8',
@@ -590,7 +583,6 @@ class JSConsoleApp {
         '--text-faint': '#7c7c7c',
         '--text-heading': '#EEEEEE',
         '--text-on-accent': '#222831',
-        '--text-on-success': '#222831',
         '--accent': '#00ADB5',
         '--accent-hover': '#00cdd6',
         '--accent-light': '#00cdd6',
@@ -665,7 +657,6 @@ class JSConsoleApp {
         '--text-faint': '#6e6e82',
         '--text-heading': '#e8e8e8',
         '--text-on-accent': '#1A1A2E',
-        '--text-on-success': '#1A1A2E',
         '--accent': '#E94560',
         '--accent-hover': '#f06080',
         '--accent-light': '#f06080',
@@ -740,7 +731,6 @@ class JSConsoleApp {
         '--text-faint': '#739090',
         '--text-heading': '#E7F6F2',
         '--text-on-accent': '#2C3333',
-        '--text-on-success': '#2C3333',
         '--accent': '#A5C9CA',
         '--accent-hover': '#c0dfe0',
         '--accent-light': '#c0dfe0',
@@ -815,7 +805,6 @@ class JSConsoleApp {
         '--text-faint': '#798fa0',
         '--text-heading': '#DDE6ED',
         '--text-on-accent': '#27374D',
-        '--text-on-success': '#27374D',
         '--accent': '#9DB2BF',
         '--accent-hover': '#b8cad5',
         '--accent-light': '#b8cad5',
@@ -890,7 +879,6 @@ class JSConsoleApp {
         '--text-faint': '#5b7745',
         '--text-heading': '#D8E9A8',
         '--text-on-accent': '#191A19',
-        '--text-on-success': '#191A19',
         '--accent': '#4E9F3D',
         '--accent-hover': '#68b858',
         '--accent-light': '#68b858',
@@ -965,7 +953,6 @@ class JSConsoleApp {
         '--text-faint': '#AAAAAA',
         '--text-heading': '#FFFFFF',
         '--text-on-accent': '#000000',
-        '--text-on-success': '#000000',
         '--accent': '#FFFF00',
         '--accent-hover': '#FFD700',
         '--accent-light': '#FFFF66',
@@ -1040,7 +1027,6 @@ class JSConsoleApp {
         '--text-faint': '#555555',
         '--text-heading': '#000000',
         '--text-on-accent': '#FFFFFF',
-        '--text-on-success': '#FFFFFF',
         '--accent': '#0000CC',
         '--accent-hover': '#0000FF',
         '--accent-light': '#3333FF',
@@ -1739,8 +1725,6 @@ declare function help(): void;
       this.formatEditorCode();
     });
 
-    // File tabs are now dynamically generated in renderFileTabs() and handles its own events
-
     // Clear buttons
     document.querySelectorAll('.mobile-clear-btn').forEach((button) => {
       button.addEventListener('click', () => {
@@ -2120,7 +2104,7 @@ declare function help(): void;
     this.consoleEngine.addOutput('command', [`▶ Running ${this.currentFile}`]);
 
     // All execution flows through the sandboxed iframe pipeline. No more
-    // parent-window `new Function` — see PLAN-unified-iframe-execution.md.
+    // parent-window `new Function`.
     this.render();
     this.updateStatus(JSConsoleApp.MESSAGES.ready);
   }
@@ -2732,8 +2716,6 @@ declare function help(): void;
       e.stopPropagation();
       morePanel.hidden ? openPanel() : closePanel();
     });
-
-    // We no longer strictly close on outside click so it behaves like a stable secondary toolbar.
 
     // Direct action wiring — stopPropagation prevents the document close handler firing first
     const action = (id, fn) => {
@@ -3811,9 +3793,14 @@ declare function help(): void;
     // Close modals on Escape
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        document
-          .querySelectorAll('.modal-overlay.active')
-          .forEach((m) => m.classList.remove('active'));
+        // A confirmation sits on top of the dialog that opened it
+        const active = document.querySelectorAll('.modal-overlay.active');
+        const confirmation = [...active].find(
+          (m) => m.getAttribute('role') === 'alertdialog',
+        );
+        (confirmation ? [confirmation] : active).forEach((m) =>
+          m.classList.remove('active'),
+        );
       }
     });
 
@@ -4650,13 +4637,70 @@ declare function help(): void;
         <div class="template-card-name">${tmpl.name}</div>
         <div class="template-card-desc">${tmpl.desc}</div>`;
       card.addEventListener('click', () => {
-        this.loadTemplate(key);
-        modal.classList.remove('active');
+        this.chooseTemplate(key);
       });
       grid.appendChild(card);
     });
 
     modal.classList.add('active');
+  }
+
+  // Load a template, asking first if that would throw away the user's work
+  chooseTemplate(key) {
+    const load = () => {
+      document.getElementById('templates-modal')?.classList.remove('active');
+      this.loadTemplate(key);
+    };
+    const changed = this.unsavedTemplateChanges();
+    if (changed.length === 0) {
+      load();
+      return;
+    }
+    this.confirmReplaceFiles(JSConsoleApp.templateName(key), changed, load);
+  }
+
+  // Paths of files that differ from the template the project started from
+  unsavedTemplateChanges() {
+    const files = this.stateManager.getState('files') || [];
+    // Include typing that the debounced save has not written yet
+    const openFile = files.find((f) => f.path === this.currentFile);
+    if (openFile && this.editor) openFile.content = this.editor.getValue();
+
+    const template = this.stateManager.getState('session.template');
+    const originals =
+      template === 'blank'
+        ? StateManager.DEFAULT_STATE.files
+        : JSConsoleApp.TEMPLATES[template]?.files || [];
+    return changedFiles(files, originals);
+  }
+
+  confirmReplaceFiles(templateName, changed, onConfirm) {
+    const modal = document.getElementById('replace-files-modal');
+    const list = document.getElementById('replace-files-list');
+    const confirmBtn = document.getElementById('replace-files-confirm');
+    const maxShown = 5;
+
+    document.getElementById('replace-files-message').textContent =
+      `Switching to ${templateName} replaces every file in this project. ` +
+      'You will lose your changes to:';
+    const names = changed.slice(0, maxShown);
+    if (changed.length > maxShown) {
+      names.push(`and ${changed.length - maxShown} more`);
+    }
+    list.replaceChildren(
+      ...names.map((name) => {
+        const item = document.createElement('li');
+        item.textContent = name;
+        return item;
+      }),
+    );
+    confirmBtn.onclick = () => {
+      modal.classList.remove('active');
+      onConfirm();
+    };
+
+    modal.classList.add('active');
+    document.getElementById('replace-files-cancel').focus();
   }
 
   loadTemplate(key) {

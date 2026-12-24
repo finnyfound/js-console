@@ -30,3 +30,7 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Planning documents
+/REQUIREMENTS.md
+/docs/

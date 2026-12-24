@@ -206,11 +206,6 @@ class ConsoleEngine {
     this.historyIndex = this.commandHistory.length;
   }
 
-  // executeJavaScript / executeHTML / executeCSS / applyCSSToPage /
-  // buildPage / clearRenderedPage / displayDetailedError /
-  // updateExecutionTime were removed in the unified-iframe migration.
-  // See PLAN-unified-iframe-execution.md §5.6.
-
   getAutocompleteItems() {
     const items = [];
 

@@ -233,11 +233,17 @@
           </button>
           <button
             id="header-templates"
-            class="icon-btn primary labeled"
+            class="templates-btn"
             title="Starter Templates"
+            aria-haspopup="dialog"
           >
-            <i data-lucide="layout-template"></i>
+            <i data-lucide="layout-template" aria-hidden="true"></i>
             <span>Templates</span>
+            <i
+              data-lucide="chevron-down"
+              class="templates-btn-chevron"
+              aria-hidden="true"
+            ></i>
           </button>
           <button
             id="format-code"
@@ -988,6 +994,38 @@
         </div>
         <div class="modal-body">
           <div class="templates-grid" id="templates-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Asks before a template replaces changed files -->
+    <div
+      id="replace-files-modal"
+      class="modal-overlay"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="replace-files-title"
+      aria-describedby="replace-files-message"
+    >
+      <div class="modal-content confirm-dialog">
+        <div class="modal-header">
+          <h2 id="replace-files-title">Replace your files?</h2>
+        </div>
+        <div class="modal-body">
+          <p id="replace-files-message"></p>
+          <ul id="replace-files-list" class="confirm-dialog-list"></ul>
+          <div class="confirm-dialog-actions">
+            <button
+              id="replace-files-cancel"
+              class="dialog-btn"
+              data-dismiss="modal"
+            >
+              Keep my files
+            </button>
+            <button id="replace-files-confirm" class="dialog-btn danger">
+              Replace files
+            </button>
+          </div>
         </div>
       </div>
     </div>

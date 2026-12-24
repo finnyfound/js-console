@@ -72,7 +72,6 @@
   --text-faint: #748b82;
   --text-heading: #1e2a24;
   --text-on-accent: #1e2a24;
-  --text-on-success: #ffffff;
 
   /* Accent */
   --accent: #819a91;
@@ -133,7 +132,6 @@ body.dark-theme {
   --text-faint: #607b97;
   --text-heading: #e4e4e7;
   --text-on-accent: #132440;
-  --text-on-success: #132440;
 
   /* Accent */
   --accent: #3b9797;
@@ -229,7 +227,6 @@ body.dark-theme {
 }
 
 /* Header */
-/* Removed .app-header entirely */
 
 .toolbar-wordmark {
   font-size: 0.9rem;
@@ -407,14 +404,49 @@ body.dark-theme {
   font-weight: 600;
 }
 
-/* Run button - Green theme */
-.icon-btn.primary {
-  background-color: var(--success);
-  color: var(--text-on-success);
+/* Templates button — opens the template picker */
+.templates-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 8px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-heading);
+  font-family: var(--font-family-ui);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
-.icon-btn.primary:hover {
-  background-color: var(--success-hover);
+.templates-btn:hover {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: var(--accent);
+}
+
+.templates-btn:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
+
+.templates-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent-text);
+}
+
+.templates-btn .templates-btn-chevron {
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
 }
 
 /* Delete/Clear buttons */
@@ -1866,6 +1898,8 @@ body.dark-theme {
 .modal-overlay.active {
   opacity: 1;
   visibility: visible;
+  /* Visible at once, so a button inside can take focus as it opens */
+  transition: opacity 0.3s ease;
 }
 
 .modal-content {
@@ -1877,7 +1911,7 @@ body.dark-theme {
   overflow-y: auto;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
   transform: scale(0.9) translateY(20px);
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease;
 }
 
 .modal-overlay.active .modal-content {
@@ -1930,6 +1964,64 @@ body.dark-theme {
 
 .modal-body {
   padding: 24px;
+}
+
+/* Confirmation dialog */
+.confirm-dialog {
+  max-width: 420px;
+}
+
+.confirm-dialog .modal-body {
+  padding: 16px 20px 20px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.confirm-dialog-list {
+  margin: 8px 0 20px;
+  padding-left: 20px;
+  font-family: var(--font-family-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dialog-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-heading);
+}
+
+.dialog-btn.danger {
+  border-color: var(--danger-text);
+  color: var(--danger-text);
+}
+
+.dialog-btn.danger:hover {
+  background-color: color-mix(in srgb, var(--danger-text) 14%, transparent);
+}
+
+.dialog-btn:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
 }
 
 /* Settings panel */
