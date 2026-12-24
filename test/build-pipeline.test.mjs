@@ -1,115 +1,52 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 
 globalThis.window = {};
 await import('../src/js/build-pipeline.js');
 
 const pipeline = window.buildPipeline;
+const { languageForPath } = window.BuildPipeline;
 
-test('preserves default arrow exports when VFS files are merged', () => {
-  const payload = pipeline.process([
-    {
-      path: 'index.html',
-      language: 'html',
-      content: '<script src="main.js"></script>',
-    },
-    {
-      path: 'main.js',
-      language: 'javascript',
-      content: "import Widget from './Widget.js'; console.log(Widget());",
-    },
-    {
-      path: 'Widget.js',
-      language: 'javascript',
-      content: 'export default () => 1;',
-    },
-  ]);
-
-  assert.match(payload.js, /const __vfs_default_\w+ = \(\) => 1;/);
-  assert.match(payload.js, /const Widget = __vfs_default_\w+;/);
-  assert.doesNotMatch(payload.js, /export default/);
-});
-
-test('retains named default declarations without redeclaring their original name', () => {
-  const payload = pipeline.process([
-    {
-      path: 'index.html',
-      language: 'html',
-      content: '<script src="main.js"></script>',
-    },
-    {
-      path: 'main.js',
-      language: 'javascript',
-      content: "import Card from './Card.js'; console.log(Card);",
-    },
-    {
-      path: 'Card.js',
-      language: 'javascript',
-      content: 'export default async function Card() { return 1; }',
-    },
-  ]);
-
-  assert.match(payload.js, /async function Card\(\) \{ return 1; \}/);
-  assert.doesNotMatch(payload.js, /const Card = __vfs_default/);
-});
-
-test('maps Vue and Svelte component imports to their generated VFS defaults', () => {
-  const vueChild = {
-    path: 'components/Child.vue',
-    language: 'vue',
-    content: '<template><p>Child</p></template>',
-  };
-  const svelteChild = {
-    path: 'components/Child.svelte',
-    language: 'svelte',
-    content: '<p>Child</p>',
-  };
-
-  assert.match(
-    pipeline._createVfsImportAliases('Child', vueChild),
-    /const Child = __vfs_default_\w+;/,
-  );
-  assert.equal(
-    pipeline._createVfsImportAliases('Child', svelteChild),
-    '/* relative VFS import resolved in merged module scope */',
-  );
-  assert.match(
-    pipeline._createVfsImportAliases('RenamedChild', svelteChild),
-    /const RenamedChild = __vfs_default_\w+;/,
-  );
-});
-
-test('resolves a relative component import after a framework import', () => {
-  const child = {
-    path: 'Child.vue',
-    language: 'vue',
-    content: '<template><p>Child</p></template>',
-  };
-  const transformed = pipeline._transformRelativeImports(
-    "import { openBlock } from 'vue';\nimport Child from './Child.vue';",
-    'App.vue',
-    [child],
-  );
-
-  assert.match(transformed, /import \{ openBlock \} from 'vue';/);
-  assert.match(transformed, /const Child = __vfs_default_\w+;/);
-  assert.doesNotMatch(transformed, /['"]\.\/Child\.vue['"]/);
-});
-
-// Runs the merged module for real, so syntax errors and missing bindings fail.
+// Stands in for the preview's import map, which Node does not support.
+let importMap = {};
 let runCount = 0;
-async function runModule(sources, options) {
-  const files = Object.entries(sources).map(([path, content]) => ({
+const packages = {
+  pkg: 'export default "default"; export const a = "a"; export const b = "b";',
+};
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier in packages) {
+      return {
+        url: `data:text/javascript,${encodeURIComponent(packages[specifier])}`,
+        shortCircuit: true,
+      };
+    }
+    if (specifier.startsWith('vfs:')) {
+      const url = importMap[specifier];
+      if (!url) throw new Error(`Not in import map: ${specifier}`);
+      return { url: `${url}#${runCount}`, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const toFiles = (sources) =>
+  Object.entries(sources).map(([path, content]) => ({
     path,
-    language: 'javascript',
+    language: languageForPath(path),
     content,
   }));
-  const { js, errors } = pipeline.process(files, options);
-  assert.deepEqual(errors, []);
+
+// Runs the built modules for real, so syntax errors and missing bindings fail.
+async function runModule(sources, options) {
+  const payload = pipeline.process(toFiles(sources), options);
+  assert.deepEqual(payload.errors, []);
   delete globalThis.result;
   runCount += 1;
+  importMap = payload.importMap?.imports || {};
   await import(
-    `data:text/javascript,${encodeURIComponent(`${js}\n// run ${runCount}`)}`
+    `data:text/javascript,${encodeURIComponent(`${payload.js}\n// run ${runCount}`)}`
   );
   return globalThis.result;
 }
@@ -212,4 +149,202 @@ test('runs a single file that has an expression default export', async () => {
     'main.js': 'globalThis.result = 1;\nconst f = () => 1;\nexport default f();',
   });
   assert.equal(result, 1);
+});
+
+test('pins framework runtimes to the major their compiler targets', () => {
+  const { imports } = pipeline.buildImportMap([
+    {
+      language: 'solid-jsx',
+      content: [
+        'import { createSignal } from "solid-js";',
+        'import { render } from "solid-js/web";',
+        'import { onMount } from "svelte";',
+        'import { noop } from "svelte/internal";',
+        'import { ref } from "vue";',
+        'import _ from "lodash";',
+        'import get from "lodash/get";',
+        'import x from "@scope/pkg/sub";',
+      ].join('\n'),
+    },
+  ]);
+
+  assert.deepEqual(imports, {
+    'solid-js': 'https://esm.sh/solid-js@1',
+    'solid-js/web': 'https://esm.sh/solid-js@1/web',
+    svelte: 'https://esm.sh/svelte@4',
+    'svelte/internal': 'https://esm.sh/svelte@4/internal',
+    vue: 'https://esm.sh/vue@3',
+    lodash: 'https://esm.sh/lodash',
+    'lodash/get': 'https://esm.sh/lodash/get',
+    '@scope/pkg/sub': 'https://esm.sh/@scope/pkg/sub',
+  });
+});
+
+test('keeps the same top-level names in different files apart', async () => {
+  const result = await runModule({
+    'main.js':
+      "import a from './a.js';\nimport b from './b.js';\nconst name = 'main';\nglobalThis.result = [name, a(), b()];",
+    'a.js': "const name = 'a';\nexport default () => name;",
+    'b.js': "const name = 'b';\nexport default () => name;",
+  });
+  assert.deepEqual(result, ['main', 'a', 'b']);
+});
+
+test('gives each compiled component its own module', () => {
+  const compiled = [
+    { path: 'A.svelte', language: 'svelte', code: 'function create_fragment() {}' },
+    { path: 'B.svelte', language: 'svelte', code: 'function create_fragment() {}' },
+  ];
+  const { js, inlined } = pipeline._buildEntryScript(compiled, new Set());
+  assert.equal(inlined.size, 0);
+  assert.equal(js, "await import('vfs:/A.svelte');\nawait import('vfs:/B.svelte');");
+});
+
+for (const [name, sources] of Object.entries({
+  'without an extension': {
+    'main.js': "import { x } from './lib/x';\nglobalThis.result = x;",
+    'lib/x.js': 'export const x = 5;',
+  },
+  'from a parent folder': {
+    'main.js': "import { y } from './src/y.js';\nglobalThis.result = y;",
+    'src/y.js': "import { x } from '../lib/x.js';\nexport const y = x;",
+    'lib/x.js': 'export const x = 5;',
+  },
+  'through a named re-export': {
+    'main.js': "import { x } from './lib/index.js';\nglobalThis.result = x;",
+    'lib/index.js': "export { x } from './x.js';",
+    'lib/x.js': 'export const x = 5;',
+  },
+  'through a renamed default re-export': {
+    'main.js': "import { x } from './lib';\nglobalThis.result = x;",
+    'lib/index.js': "export { default as x } from './x.js';",
+    'lib/x.js': 'export default 5;',
+  },
+  'through export *': {
+    'main.js': "import { x } from './lib';\nglobalThis.result = x;",
+    'lib/index.js': "export * from './x.js';",
+    'lib/x.js': 'export const x = 5;',
+  },
+  'dynamically': {
+    'main.js': "const { x } = await import('./x.js');\nglobalThis.result = x;",
+    'x.js': 'export const x = 5;',
+  },
+  'with a multi-line, commented clause': {
+    'main.js':
+      "import {\n  x, // the value\n  /* spare */ z,\n} from './x.js';\nglobalThis.result = x + z;",
+    'x.js': 'export const x = 5;\nexport const z = 0;',
+  },
+  'in a circle': {
+    'main.js': "import { a } from './a.js';\nglobalThis.result = a();",
+    'a.js': "import { b } from './b.js';\nexport const a = () => b();\nexport const five = 5;",
+    'b.js': "import { five } from './a.js';\nexport const b = () => five;",
+  },
+  'from a path with a space': {
+    'main.js': "import { x } from './my files/x1.js';\nglobalThis.result = x;",
+    'my files/x1.js': 'export const x = 5;',
+  },
+})) {
+  test(`imports a file ${name}`, async () => {
+    for (const loopProtection of [false, true]) {
+      assert.equal(await runModule(sources, { loopProtection }), 5);
+    }
+  });
+}
+
+test('drops stylesheet imports and includes the stylesheet', async () => {
+  const sources = {
+    'index.html':
+      '<link rel="stylesheet" href="a.css"><script src="main.js"></script>',
+    'a.css': 'a {}',
+    'b.css': 'b {}',
+    'main.js': "import './b.css';\nglobalThis.result = 1;",
+  };
+  assert.equal(await runModule(sources), 1);
+  const { css } = pipeline.process(toFiles(sources));
+  assert.match(css, /a \{\}/);
+  assert.match(css, /b \{\}/);
+});
+
+const page = (...scripts) =>
+  scripts.map((src) => `<script src="${src}"></script>`).join('\n');
+
+test('plain scripts on one page share a scope and run in order', async () => {
+  const result = await runModule({
+    'index.html': page('a.js', 'b.js'),
+    'b.js': 'globalThis.result = add(value, 1);',
+    'a.js': 'const value = 4;\nfunction add(a, b) { return a + b; }',
+  });
+  assert.equal(result, 5);
+});
+
+test('keeps every package binding when page scripts share a package', async () => {
+  const result = await runModule({
+    'index.html': page('one.js', 'two.js', 'three.js'),
+    'one.js': "import first, { a } from 'pkg';\nconst one = [first, a];",
+    'two.js': "import second, { a, b as renamed } from 'pkg';\nconst two = [second, a, renamed];",
+    'three.js': "import * as all from 'pkg';\nglobalThis.result = [one, two, all.b];",
+  });
+  assert.deepEqual(result, [['default', 'a'], ['default', 'a', 'b'], 'b']);
+});
+
+test('separates page scripts that import different things under one name', async () => {
+  const result = await runModule({
+    'index.html': page('one.js', 'two.js'),
+    'one.js': "import { a as x } from 'pkg';\nglobalThis.result = [x];",
+    'two.js': "import { b as x } from 'pkg';\nglobalThis.result.push(x);",
+  });
+  assert.deepEqual(result, ['a', 'b']);
+});
+
+test('runs a page script once when another script also imports it', async () => {
+  const result = await runModule({
+    'index.html': page('utils.js', 'main.js', 'main.js'),
+    'utils.js': 'globalThis.result = [];\nexport const add = (n) => globalThis.result.push(n);',
+    'main.js': "import { add } from './utils.js';\nadd(1);",
+  });
+  assert.deepEqual(result, [1]);
+});
+
+test('chooses a language for new and renamed files', () => {
+  const solid = [
+    { path: 'index.html', language: 'html' },
+    { path: 'App.jsx', language: 'solid-jsx' },
+  ];
+  assert.equal(languageForPath('Kid.jsx', solid), 'solid-jsx');
+  assert.equal(languageForPath('Main.jsx', solid, solid[1]), 'solid-jsx');
+  assert.equal(languageForPath('App.preact.jsx', solid, solid[1]), 'preact-jsx');
+  assert.equal(languageForPath('Kid.solid.jsx', []), 'solid-jsx');
+  assert.equal(languageForPath('Kid.jsx', []), 'jsx');
+  assert.equal(languageForPath('App.tsx', solid, solid[1]), 'tsx');
+  assert.equal(languageForPath('a/b.svelte'), 'svelte');
+  assert.equal(languageForPath('my.folder/README'), 'plaintext');
+  const lit = { path: 'my-counter.js', language: 'lit' };
+  assert.equal(languageForPath('counter.js', [lit], lit), 'lit');
+});
+
+test('updates references when a file is renamed', () => {
+  const files = toFiles({
+    'index.html':
+      '<link href="style.css" rel="stylesheet"><script src="./App.jsx"></script><script src="https://x.test/App.jsx"></script>',
+    'style.css': '',
+    'App.jsx':
+      "import Kid from './Kid.jsx';\nimport { x } from './Kid';\nexport * from './lib/a.js';\nconst s = './Kid.jsx';",
+    'Kid.jsx': "import { a } from './lib/a.js';\nimport React from 'react';",
+    'lib/a.js': "import '../Kid.jsx';",
+  });
+
+  assert.deepEqual(Object.fromEntries(pipeline.renameReferences(files, 'Kid.jsx', 'parts/Child.jsx')), {
+    'App.jsx':
+      "import Kid from './parts/Child.jsx';\nimport { x } from './parts/Child';\nexport * from './lib/a.js';\nconst s = './Kid.jsx';",
+    'Kid.jsx': "import { a } from '../lib/a.js';\nimport React from 'react';",
+    'lib/a.js': "import '../parts/Child.jsx';",
+  });
+  assert.deepEqual(Object.fromEntries(pipeline.renameReferences(files, 'App.jsx', 'Main.jsx')), {
+    'index.html':
+      '<link href="style.css" rel="stylesheet"><script src="./Main.jsx"></script><script src="https://x.test/App.jsx"></script>',
+  });
+  assert.match(
+    pipeline.renameReferences(files, 'style.css', 'theme.css').get('index.html'),
+    /href="theme\.css"/,
+  );
 });

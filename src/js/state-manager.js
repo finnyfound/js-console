@@ -9,11 +9,15 @@ class StateManager {
   // Storage keys configuration
   static STORAGE_KEYS = {
     appState: 'js-console-app-state',
+    // Raw copy of saved state that could not be loaded, kept for recovery
+    rejectedState: 'js-console-app-state-rejected',
   };
 
   static STATE_LIMITS = {
-    maxFiles: 100,
     maxPathLength: 240,
+    // Size limits apply when files are imported. They must not decide whether a
+    // saved project loads, or outgrowing them would throw away the user's work.
+    maxFiles: 100,
     maxFileContentLength: 200000,
     maxTotalContentLength: 1000000,
     languages: new Set([
@@ -172,6 +176,7 @@ p {
     ],
     session: {
       openFile: 'script.js',
+      template: 'blank', // key of the selected starter template
       paneSize: 50,
       autoSaveEnabled: true,
     },
@@ -191,30 +196,41 @@ p {
    * Load and validate state from localStorage
    */
   loadState() {
+    let storedState = null;
     try {
-      const storedState = localStorage.getItem(
-        StateManager.STORAGE_KEYS.appState,
-      );
-
-      if (!storedState) {
-        return this.createDefaultState();
-      }
+      storedState = localStorage.getItem(StateManager.STORAGE_KEYS.appState);
+      if (!storedState) return this.createDefaultState();
 
       const parsedState = JSON.parse(storedState);
 
-      // Validate state schema
-      if (!this.validateState(parsedState)) {
-        return this.createDefaultState();
-      }
-
-      // Check version compatibility
-      if (parsedState.version !== StateManager.STATE_VERSION) {
-        return this.migrateState(parsedState);
-      }
-      return parsedState;
+      // Migrate before validating: older schemas are not valid current state
+      const state =
+        parsedState?.version === StateManager.STATE_VERSION
+          ? parsedState
+          : this.migrateState(parsedState);
+      if (this.validateState(state)) return state;
+      console.error('Saved state is not valid');
     } catch (error) {
       console.error('Failed to load state:', error);
-      return this.createDefaultState();
+    }
+
+    this.keepRejectedState(storedState);
+    return this.createDefaultState();
+  }
+
+  /**
+   * Keep saved state that could not be loaded, since the defaults that replace
+   * it will be saved over the original.
+   */
+  keepRejectedState(storedState) {
+    if (!storedState) return;
+    try {
+      localStorage.setItem(StateManager.STORAGE_KEYS.rejectedState, storedState);
+      console.warn(
+        `The unreadable project was kept in localStorage under "${StateManager.STORAGE_KEYS.rejectedState}".`,
+      );
+    } catch (error) {
+      console.error('Failed to keep the unreadable project:', error);
     }
   }
 
@@ -232,13 +248,7 @@ p {
     if (!state || typeof state !== 'object') return false;
     if (!state.preferences || !state.session) return false;
     // Must have the new files array — old codeContent states are handled by migrateState
-    if (
-      !Array.isArray(state.files) ||
-      state.files.length === 0 ||
-      state.files.length > StateManager.STATE_LIMITS.maxFiles
-    ) {
-      return false;
-    }
+    if (!Array.isArray(state.files) || state.files.length === 0) return false;
 
     // Validate required preference keys
     const requiredPrefs = ['theme', 'language'];
@@ -247,7 +257,6 @@ p {
     }
 
     const paths = new Set();
-    let totalContentLength = 0;
     for (const file of state.files) {
       if (
         !file ||
@@ -256,16 +265,11 @@ p {
         typeof file.content !== 'string' ||
         !StateManager.STATE_LIMITS.languages.has(file.language) ||
         !this.isSafeFilePath(file.path) ||
-        file.content.length > StateManager.STATE_LIMITS.maxFileContentLength ||
         paths.has(file.path)
       ) {
         return false;
       }
       paths.add(file.path);
-      totalContentLength += file.content.length;
-      if (totalContentLength > StateManager.STATE_LIMITS.maxTotalContentLength) {
-        return false;
-      }
     }
 
     return true;
@@ -285,10 +289,11 @@ p {
   }
 
   /**
-   * Migrate state from older versions
+   * Migrate state from older versions. The caller validates the result.
    */
   migrateState(oldState) {
     const newState = this.createDefaultState();
+    newState.session.template = null; // unknown: the app detects it
 
     // Preserve valid data from old state
     try {
@@ -331,7 +336,7 @@ p {
       // Migration failed, use defaults
     }
 
-    return this.validateState(newState) ? newState : this.createDefaultState();
+    return newState;
   }
 
   /**

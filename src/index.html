@@ -458,11 +458,16 @@
                 <input
                   id="new-file-name"
                   type="text"
-                  placeholder="filename.js"
+                  placeholder="components/Button.js"
+                  aria-label="New file path"
+                  aria-describedby="new-file-hint"
                   autocomplete="off"
                   spellcheck="false"
                   required
                 />
+                <small id="new-file-hint" class="new-file-hint"
+                  >Use / to add a folder</small
+                >
               </form>
             </div>
           </aside>
@@ -567,6 +572,7 @@
         <footer class="status-bar" aria-label="Editor Status">
           <span id="status-text" aria-live="polite">Ready</span>
           <span id="execution-time" aria-atomic="true"></span>
+          <span id="template-name"></span>
         </footer>
       </main>
     </div>

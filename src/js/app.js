@@ -1,3 +1,5 @@
+import { detectTemplate } from './template-detection.js';
+
 // ========== Brotli-wasm lazy loader ==========
 let _brotliInstance = null;
 let _brotliPromise = null;
@@ -59,41 +61,44 @@ class JSConsoleApp {
         '--border-input': '#A7C1A8',
         '--text': '#2d3b35',
         '--text-secondary': '#4a5950',
-        '--text-muted': '#6b7f74',
-        '--text-faint': '#819A91',
+        '--text-muted': '#5c6f65',
+        '--text-faint': '#748b82',
         '--text-heading': '#1e2a24',
-        '--text-on-accent': '#ffffff',
+        '--text-on-accent': '#1e2a24',
+        '--text-on-success': '#ffffff',
         '--accent': '#819A91',
         '--accent-hover': '#6b8578',
         '--accent-light': '#A7C1A8',
+        '--accent-text': '#5a6e67',
         '--success': '#4a7a50',
         '--success-hover': '#3d6642',
         '--danger': '#BF092F',
         '--danger-hover': '#a00828',
+        '--danger-text': '#bf092f',
         '--warning': '#9a7a20',
         '--console-command': '#4a7a50',
         '--console-result': '#2d3b35',
         '--console-error': '#BF092F',
-        '--console-warn': '#9a7a20',
-        '--console-log': '#5a8a7a',
-        '--console-prompt': '#819A91',
+        '--console-warn': '#846d24',
+        '--console-log': '#4f7769',
+        '--console-prompt': '#799188',
         '--scrollbar-track': '#EEEFE0',
         '--scrollbar-thumb': '#A7C1A8',
         '--scrollbar-thumb-hover': '#819A91',
         '--gutter': '#D1D8BE',
         '--gutter-active': '#819A91',
         '--statusbar-bg': '#e6e8d8',
-        '--statusbar-text': '#819A91',
+        '--statusbar-text': '#576b63',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '819A91', fontStyle: 'italic' },
+          { token: 'comment', foreground: '61766e', fontStyle: 'italic' },
           { token: 'keyword', foreground: '6b4fa0' },
           { token: 'string', foreground: '4a7a50' },
-          { token: 'number', foreground: '5a7a88' },
+          { token: 'number', foreground: '577683' },
           { token: 'variable', foreground: '2d3b35' },
           { token: 'function', foreground: '8a6a30' },
-          { token: 'type', foreground: '5a8a7a' },
+          { token: 'type', foreground: '50796b' },
           { token: 'tag', foreground: 'a04040' },
           { token: 'attribute.name', foreground: '8a6a30' },
           { token: 'attribute.value', foreground: '4a7a50' },
@@ -131,43 +136,46 @@ class JSConsoleApp {
         '--border-input': '#B79B6F',
         '--text': '#3e3028',
         '--text-secondary': '#5a4a3a',
-        '--text-muted': '#7a6a58',
-        '--text-faint': '#B79B6F',
+        '--text-muted': '#786856',
+        '--text-faint': '#9a815e',
         '--text-heading': '#2e2018',
-        '--text-on-accent': '#ffffff',
+        '--text-on-accent': '#2e2018',
+        '--text-on-success': '#ffffff',
         '--accent': '#B79B6F',
         '--accent-hover': '#9a7f55',
         '--accent-light': '#d4bc96',
+        '--accent-text': '#7b664b',
         '--success': '#5a7a40',
         '--success-hover': '#4a6a30',
         '--danger': '#c04030',
         '--danger-hover': '#a03020',
+        '--danger-text': '#bb3f30',
         '--warning': '#b8922a',
         '--console-command': '#5a7a40',
         '--console-result': '#3e3028',
         '--console-error': '#c04030',
-        '--console-warn': '#b8922a',
-        '--console-log': '#8a7050',
-        '--console-prompt': '#B79B6F',
+        '--console-warn': '#8a6d29',
+        '--console-log': '#856c4e',
+        '--console-prompt': '#a48a64',
         '--scrollbar-track': '#F5F5F0',
         '--scrollbar-thumb': '#d4bc96',
         '--scrollbar-thumb-hover': '#B79B6F',
         '--gutter': '#E8D5B7',
         '--gutter-active': '#B79B6F',
         '--statusbar-bg': '#ede8df',
-        '--statusbar-text': '#B79B6F',
+        '--statusbar-text': '#78634a',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: 'B79B6F', fontStyle: 'italic' },
+          { token: 'comment', foreground: '846e51', fontStyle: 'italic' },
           { token: 'keyword', foreground: '8B4068' },
           { token: 'string', foreground: '5a7a40' },
           { token: 'number', foreground: '6A4C3C' },
           { token: 'variable', foreground: '3e3028' },
-          { token: 'function', foreground: '9a7020' },
-          { token: 'type', foreground: '8a7050' },
+          { token: 'function', foreground: '936b21' },
+          { token: 'type', foreground: '876d4e' },
           { token: 'tag', foreground: 'c04030' },
-          { token: 'attribute.name', foreground: '9a7020' },
+          { token: 'attribute.name', foreground: '936b21' },
           { token: 'attribute.value', foreground: '5a7a40' },
         ],
         colors: {
@@ -204,43 +212,46 @@ class JSConsoleApp {
         '--text': '#1a3a50',
         '--text-secondary': '#2e5468',
         '--text-muted': '#4a7088',
-        '--text-faint': '#86B6F6',
+        '--text-faint': '#5f89ba',
         '--text-heading': '#0e2a3e',
         '--text-on-accent': '#ffffff',
+        '--text-on-success': '#ffffff',
         '--accent': '#176B87',
         '--accent-hover': '#0e5570',
         '--accent-light': '#86B6F6',
-        '--success': '#2a8a5a',
+        '--accent-text': '#176b87',
+        '--success': '#287f59',
         '--success-hover': '#1e7a4a',
         '--danger': '#c03040',
         '--danger-hover': '#a02030',
+        '--danger-text': '#c03040',
         '--warning': '#b08820',
-        '--console-command': '#2a8a5a',
+        '--console-command': '#287f59',
         '--console-result': '#1a3a50',
         '--console-error': '#c03040',
-        '--console-warn': '#b08820',
+        '--console-warn': '#806f2f',
         '--console-log': '#176B87',
-        '--console-prompt': '#86B6F6',
+        '--console-prompt': '#6691c4',
         '--scrollbar-track': '#EEF5FF',
         '--scrollbar-thumb': '#B4D4FF',
         '--scrollbar-thumb-hover': '#86B6F6',
         '--gutter': '#d0e4ff',
         '--gutter-active': '#86B6F6',
         '--statusbar-bg': '#e0edfa',
-        '--statusbar-text': '#86B6F6',
+        '--statusbar-text': '#456c92',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '86B6F6', fontStyle: 'italic' },
+          { token: 'comment', foreground: '4c739c', fontStyle: 'italic' },
           { token: 'keyword', foreground: '7040b0' },
-          { token: 'string', foreground: '2a8a5a' },
+          { token: 'string', foreground: '288059' },
           { token: 'number', foreground: '176B87' },
           { token: 'variable', foreground: '1a3a50' },
-          { token: 'function', foreground: 'b08820' },
+          { token: 'function', foreground: '83712e' },
           { token: 'type', foreground: '176B87' },
           { token: 'tag', foreground: 'c03040' },
-          { token: 'attribute.name', foreground: 'b08820' },
-          { token: 'attribute.value', foreground: '2a8a5a' },
+          { token: 'attribute.name', foreground: '83712e' },
+          { token: 'attribute.value', foreground: '288059' },
         ],
         colors: {
           'editor.background': '#f5f9ff',
@@ -276,43 +287,46 @@ class JSConsoleApp {
         '--text': '#3a2030',
         '--text-secondary': '#5a3848',
         '--text-muted': '#7a5868',
-        '--text-faint': '#D880A8',
+        '--text-faint': '#bc6f92',
         '--text-heading': '#2a1020',
         '--text-on-accent': '#ffffff',
+        '--text-on-success': '#ffffff',
         '--accent': '#8B4068',
         '--accent-hover': '#723055',
         '--accent-light': '#D880A8',
+        '--accent-text': '#8b4068',
         '--success': '#4a8050',
         '--success-hover': '#3a7040',
         '--danger': '#c03848',
         '--danger-hover': '#a02838',
+        '--danger-text': '#c03848',
         '--warning': '#b08830',
-        '--console-command': '#4a8050',
+        '--console-command': '#497c4f',
         '--console-result': '#3a2030',
         '--console-error': '#c03848',
-        '--console-warn': '#b08830',
+        '--console-warn': '#8d6930',
         '--console-log': '#8B4068',
-        '--console-prompt': '#D880A8',
+        '--console-prompt': '#c5749a',
         '--scrollbar-track': '#FFF0F5',
         '--scrollbar-thumb': '#e8b0c8',
         '--scrollbar-thumb-hover': '#D880A8',
         '--gutter': '#F0C8D8',
         '--gutter-active': '#D880A8',
         '--statusbar-bg': '#fae8ef',
-        '--statusbar-text': '#D880A8',
+        '--statusbar-text': '#925673',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: 'D880A8', fontStyle: 'italic' },
+          { token: 'comment', foreground: '9f5d7d', fontStyle: 'italic' },
           { token: 'keyword', foreground: '8B4068' },
-          { token: 'string', foreground: '4a8050' },
+          { token: 'string', foreground: '4a7e4f' },
           { token: 'number', foreground: '7a5060' },
           { token: 'variable', foreground: '3a2030' },
-          { token: 'function', foreground: 'b08830' },
+          { token: 'function', foreground: '8f6b30' },
           { token: 'type', foreground: '8B4068' },
           { token: 'tag', foreground: 'c03848' },
-          { token: 'attribute.name', foreground: 'b08830' },
-          { token: 'attribute.value', foreground: '4a8050' },
+          { token: 'attribute.name', foreground: '8f6b30' },
+          { token: 'attribute.value', foreground: '4a7e4f' },
         ],
         colors: {
           'editor.background': '#fff6f9',
@@ -348,42 +362,45 @@ class JSConsoleApp {
         '--text': '#2a2040',
         '--text-secondary': '#443858',
         '--text-muted': '#605078',
-        '--text-faint': '#A888D0',
+        '--text-faint': '#9679bc',
         '--text-heading': '#1a1030',
         '--text-on-accent': '#ffffff',
+        '--text-on-success': '#ffffff',
         '--accent': '#6B4FA0',
         '--accent-hover': '#563e88',
         '--accent-light': '#A888D0',
+        '--accent-text': '#6b4fa0',
         '--success': '#4a7a50',
         '--success-hover': '#3a6a40',
         '--danger': '#b83040',
         '--danger-hover': '#a02030',
+        '--danger-text': '#b83040',
         '--warning': '#a88830',
         '--console-command': '#4a7a50',
         '--console-result': '#2a2040',
         '--console-error': '#b83040',
-        '--console-warn': '#a88830',
+        '--console-warn': '#876d34',
         '--console-log': '#6B4FA0',
-        '--console-prompt': '#A888D0',
+        '--console-prompt': '#9e80c4',
         '--scrollbar-track': '#F5F0FF',
         '--scrollbar-thumb': '#DDD0F0',
         '--scrollbar-thumb-hover': '#A888D0',
         '--gutter': '#e8ddf5',
         '--gutter-active': '#A888D0',
         '--statusbar-bg': '#ede8f8',
-        '--statusbar-text': '#A888D0',
+        '--statusbar-text': '#735c94',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: 'A888D0', fontStyle: 'italic' },
+          { token: 'comment', foreground: '8067a2', fontStyle: 'italic' },
           { token: 'keyword', foreground: '6B4FA0' },
           { token: 'string', foreground: '4a7a50' },
           { token: 'number', foreground: '5a6090' },
           { token: 'variable', foreground: '2a2040' },
-          { token: 'function', foreground: 'a88830' },
+          { token: 'function', foreground: '876d34' },
           { token: 'type', foreground: '6B4FA0' },
           { token: 'tag', foreground: 'b83040' },
-          { token: 'attribute.name', foreground: 'a88830' },
+          { token: 'attribute.name', foreground: '876d34' },
           { token: 'attribute.value', foreground: '4a7a50' },
         ],
         colors: {
@@ -420,43 +437,46 @@ class JSConsoleApp {
         '--text': '#1a2838',
         '--text-secondary': '#304050',
         '--text-muted': '#506070',
-        '--text-faint': '#9ab0cc',
+        '--text-faint': '#768aa3',
         '--text-heading': '#112D4E',
         '--text-on-accent': '#ffffff',
+        '--text-on-success': '#ffffff',
         '--accent': '#3F72AF',
         '--accent-hover': '#2e5a90',
         '--accent-light': '#7aa0d0',
-        '--success': '#2e8a50',
+        '--accent-text': '#3d6ea8',
+        '--success': '#2c804e',
         '--success-hover': '#207040',
         '--danger': '#c03040',
         '--danger-hover': '#a02030',
+        '--danger-text': '#c03040',
         '--warning': '#a89020',
-        '--console-command': '#2e8a50',
+        '--console-command': '#2c804e',
         '--console-result': '#1a2838',
         '--console-error': '#c03040',
-        '--console-warn': '#a89020',
+        '--console-warn': '#807327',
         '--console-log': '#3F72AF',
-        '--console-prompt': '#7aa0d0',
+        '--console-prompt': '#6e92be',
         '--scrollbar-track': '#F9F7F7',
         '--scrollbar-thumb': '#DBE2EF',
         '--scrollbar-thumb-hover': '#9ab0cc',
         '--gutter': '#e8edf5',
         '--gutter-active': '#9ab0cc',
         '--statusbar-bg': '#eef0f4',
-        '--statusbar-text': '#9ab0cc',
+        '--statusbar-text': '#5a6c82',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '9ab0cc', fontStyle: 'italic' },
+          { token: 'comment', foreground: '62748b', fontStyle: 'italic' },
           { token: 'keyword', foreground: '3F72AF' },
-          { token: 'string', foreground: '2e8a50' },
+          { token: 'string', foreground: '2c824e' },
           { token: 'number', foreground: '5060a0' },
           { token: 'variable', foreground: '1a2838' },
-          { token: 'function', foreground: 'a89020' },
+          { token: 'function', foreground: '807327' },
           { token: 'type', foreground: '3F72AF' },
           { token: 'tag', foreground: 'c03040' },
-          { token: 'attribute.name', foreground: 'a89020' },
-          { token: 'attribute.value', foreground: '2e8a50' },
+          { token: 'attribute.name', foreground: '807327' },
+          { token: 'attribute.value', foreground: '2c824e' },
         ],
         colors: {
           'editor.background': '#fcfbfb',
@@ -491,21 +511,24 @@ class JSConsoleApp {
         '--border-input': '#16476A',
         '--text': '#e4e4e7',
         '--text-secondary': '#a1a1aa',
-        '--text-muted': '#71717a',
-        '--text-faint': '#4a6a8a',
+        '--text-muted': '#94949b',
+        '--text-faint': '#607b97',
         '--text-heading': '#e4e4e7',
-        '--text-on-accent': '#ffffff',
+        '--text-on-accent': '#132440',
+        '--text-on-success': '#132440',
         '--accent': '#3B9797',
         '--accent-hover': '#4db8b8',
         '--accent-light': '#4db8b8',
+        '--accent-text': '#53a2a2',
         '--success': '#3B9797',
         '--success-hover': '#4db8b8',
         '--danger': '#BF092F',
         '--danger-hover': '#e0204a',
+        '--danger-text': '#f75f7f',
         '--warning': '#f2cc60',
         '--console-command': '#7ee787',
         '--console-result': '#e4e4e7',
-        '--console-error': '#e0204a',
+        '--console-error': '#eb6c88',
         '--console-warn': '#f2cc60',
         '--console-log': '#4db8b8',
         '--console-prompt': '#3B9797',
@@ -515,17 +538,17 @@ class JSConsoleApp {
         '--gutter': '#16476A',
         '--gutter-active': '#3B9797',
         '--statusbar-bg': '#0f1d36',
-        '--statusbar-text': '#4a6a8a',
+        '--statusbar-text': '#728aa2',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '4a6a8a', fontStyle: 'italic' },
+          { token: 'comment', foreground: '798ea5', fontStyle: 'italic' },
           { token: 'keyword', foreground: 'c084fc' },
           { token: 'string', foreground: '86efac' },
-          { token: 'number', foreground: '3B9797' },
+          { token: 'number', foreground: '3e9898' },
           { token: 'variable', foreground: 'e4e4e7' },
           { token: 'function', foreground: 'fbbf24' },
-          { token: 'type', foreground: '3B9797' },
+          { token: 'type', foreground: '3e9898' },
           { token: 'tag', foreground: 'f06080' },
           { token: 'attribute.name', foreground: 'fbbf24' },
           { token: 'attribute.value', foreground: '86efac' },
@@ -563,21 +586,24 @@ class JSConsoleApp {
         '--border-input': '#393E46',
         '--text': '#EEEEEE',
         '--text-secondary': '#b0b0b0',
-        '--text-muted': '#808080',
-        '--text-faint': '#606060',
+        '--text-muted': '#9a9a9a',
+        '--text-faint': '#7c7c7c',
         '--text-heading': '#EEEEEE',
         '--text-on-accent': '#222831',
+        '--text-on-success': '#222831',
         '--accent': '#00ADB5',
         '--accent-hover': '#00cdd6',
         '--accent-light': '#00cdd6',
+        '--accent-text': '#00adb5',
         '--success': '#00ADB5',
         '--success-hover': '#00cdd6',
         '--danger': '#ff6b6b',
         '--danger-hover': '#ff4757',
+        '--danger-text': '#ff6b6b',
         '--warning': '#ffd32a',
         '--console-command': '#7ee787',
         '--console-result': '#EEEEEE',
-        '--console-error': '#ff4757',
+        '--console-error': '#ff6673',
         '--console-warn': '#ffd32a',
         '--console-log': '#00cdd6',
         '--console-prompt': '#00ADB5',
@@ -587,11 +613,11 @@ class JSConsoleApp {
         '--gutter': '#393E46',
         '--gutter-active': '#00ADB5',
         '--statusbar-bg': '#1a1f28',
-        '--statusbar-text': '#606060',
+        '--statusbar-text': '#888888',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '606060', fontStyle: 'italic' },
+          { token: 'comment', foreground: '909090', fontStyle: 'italic' },
           { token: 'keyword', foreground: 'c792ea' },
           { token: 'string', foreground: 'addb67' },
           { token: 'number', foreground: '00ADB5' },
@@ -635,21 +661,24 @@ class JSConsoleApp {
         '--border-input': '#0F3460',
         '--text': '#e8e8e8',
         '--text-secondary': '#a8a8b8',
-        '--text-muted': '#787890',
-        '--text-faint': '#505068',
+        '--text-muted': '#8a8a9e',
+        '--text-faint': '#6e6e82',
         '--text-heading': '#e8e8e8',
-        '--text-on-accent': '#ffffff',
+        '--text-on-accent': '#1A1A2E',
+        '--text-on-success': '#1A1A2E',
         '--accent': '#E94560',
         '--accent-hover': '#f06080',
         '--accent-light': '#f06080',
+        '--accent-text': '#e95970',
         '--success': '#4ecca3',
         '--success-hover': '#6ee6bb',
         '--danger': '#E94560',
         '--danger-hover': '#f06080',
+        '--danger-text': '#eb5770',
         '--warning': '#f0c040',
         '--console-command': '#4ecca3',
         '--console-result': '#e8e8e8',
-        '--console-error': '#E94560',
+        '--console-error': '#eb5770',
         '--console-warn': '#f0c040',
         '--console-log': '#6ec0e0',
         '--console-prompt': '#E94560',
@@ -659,18 +688,18 @@ class JSConsoleApp {
         '--gutter': '#0F3460',
         '--gutter-active': '#E94560',
         '--statusbar-bg': '#141428',
-        '--statusbar-text': '#505068',
+        '--statusbar-text': '#818191',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '505068', fontStyle: 'italic' },
-          { token: 'keyword', foreground: 'E94560' },
+          { token: 'comment', foreground: '848494', fontStyle: 'italic' },
+          { token: 'keyword', foreground: 'e94863' },
           { token: 'string', foreground: '4ecca3' },
           { token: 'number', foreground: '6ec0e0' },
           { token: 'variable', foreground: 'e8e8e8' },
           { token: 'function', foreground: 'f0c040' },
           { token: 'type', foreground: '6ec0e0' },
-          { token: 'tag', foreground: 'E94560' },
+          { token: 'tag', foreground: 'e94863' },
           { token: 'attribute.name', foreground: 'f0c040' },
           { token: 'attribute.value', foreground: '4ecca3' },
         ],
@@ -706,22 +735,25 @@ class JSConsoleApp {
         '--border-subtle': '#395B64',
         '--border-input': '#395B64',
         '--text': '#E7F6F2',
-        '--text-secondary': '#A5C9CA',
-        '--text-muted': '#7a9a9b',
-        '--text-faint': '#5a7a7b',
+        '--text-secondary': '#b2d2d2',
+        '--text-muted': '#94b0b0',
+        '--text-faint': '#739090',
         '--text-heading': '#E7F6F2',
         '--text-on-accent': '#2C3333',
+        '--text-on-success': '#2C3333',
         '--accent': '#A5C9CA',
         '--accent-hover': '#c0dfe0',
         '--accent-light': '#c0dfe0',
+        '--accent-text': '#a5c9ca',
         '--success': '#7bc8a4',
         '--success-hover': '#95d8b8',
         '--danger': '#e06070',
         '--danger-hover': '#e88090',
+        '--danger-text': '#ea939e',
         '--warning': '#e0c060',
         '--console-command': '#7bc8a4',
         '--console-result': '#E7F6F2',
-        '--console-error': '#e06070',
+        '--console-error': '#ea939e',
         '--console-warn': '#e0c060',
         '--console-log': '#A5C9CA',
         '--console-prompt': '#A5C9CA',
@@ -731,18 +763,18 @@ class JSConsoleApp {
         '--gutter': '#395B64',
         '--gutter-active': '#A5C9CA',
         '--statusbar-bg': '#252c2c',
-        '--statusbar-text': '#5a7a7b',
+        '--statusbar-text': '#7f9a9a',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '5a7a7b', fontStyle: 'italic' },
+          { token: 'comment', foreground: '849f9f', fontStyle: 'italic' },
           { token: 'keyword', foreground: 'c9a0dc' },
           { token: 'string', foreground: '7bc8a4' },
           { token: 'number', foreground: 'A5C9CA' },
           { token: 'variable', foreground: 'E7F6F2' },
           { token: 'function', foreground: 'e0c060' },
           { token: 'type', foreground: 'A5C9CA' },
-          { token: 'tag', foreground: 'e06070' },
+          { token: 'tag', foreground: 'e17b87' },
           { token: 'attribute.name', foreground: 'e0c060' },
           { token: 'attribute.value', foreground: '7bc8a4' },
         ],
@@ -778,22 +810,25 @@ class JSConsoleApp {
         '--border-subtle': '#3a5268',
         '--border-input': '#526D82',
         '--text': '#DDE6ED',
-        '--text-secondary': '#9DB2BF',
-        '--text-muted': '#7a8fa0',
-        '--text-faint': '#526D82',
+        '--text-secondary': '#b4c5d0',
+        '--text-muted': '#9eaebc',
+        '--text-faint': '#798fa0',
         '--text-heading': '#DDE6ED',
         '--text-on-accent': '#27374D',
+        '--text-on-success': '#27374D',
         '--accent': '#9DB2BF',
         '--accent-hover': '#b8cad5',
         '--accent-light': '#b8cad5',
+        '--accent-text': '#9db2bf',
         '--success': '#6aaf8d',
         '--success-hover': '#85c4a5',
         '--danger': '#d96070',
         '--danger-hover': '#e58090',
+        '--danger-text': '#e696a0',
         '--warning': '#d4b050',
         '--console-command': '#6aaf8d',
         '--console-result': '#DDE6ED',
-        '--console-error': '#d96070',
+        '--console-error': '#e696a0',
         '--console-warn': '#d4b050',
         '--console-log': '#9DB2BF',
         '--console-prompt': '#9DB2BF',
@@ -803,18 +838,18 @@ class JSConsoleApp {
         '--gutter': '#526D82',
         '--gutter-active': '#9DB2BF',
         '--statusbar-bg': '#202e42',
-        '--statusbar-text': '#526D82',
+        '--statusbar-text': '#8499a9',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '526D82', fontStyle: 'italic' },
+          { token: 'comment', foreground: '8fa2b1', fontStyle: 'italic' },
           { token: 'keyword', foreground: 'b8a0d8' },
           { token: 'string', foreground: '6aaf8d' },
           { token: 'number', foreground: '9DB2BF' },
           { token: 'variable', foreground: 'DDE6ED' },
           { token: 'function', foreground: 'd4b050' },
           { token: 'type', foreground: '9DB2BF' },
-          { token: 'tag', foreground: 'd96070' },
+          { token: 'tag', foreground: 'da8896' },
           { token: 'attribute.name', foreground: 'd4b050' },
           { token: 'attribute.value', foreground: '6aaf8d' },
         ],
@@ -851,21 +886,24 @@ class JSConsoleApp {
         '--border-input': '#1E5128',
         '--text': '#D8E9A8',
         '--text-secondary': '#a0b880',
-        '--text-muted': '#708858',
-        '--text-faint': '#4a6838',
+        '--text-muted': '#7c9462',
+        '--text-faint': '#5b7745',
         '--text-heading': '#D8E9A8',
         '--text-on-accent': '#191A19',
+        '--text-on-success': '#191A19',
         '--accent': '#4E9F3D',
         '--accent-hover': '#68b858',
         '--accent-light': '#68b858',
+        '--accent-text': '#4e9f3d',
         '--success': '#4E9F3D',
         '--success-hover': '#68b858',
         '--danger': '#d85040',
         '--danger-hover': '#e07060',
+        '--danger-text': '#dd6759',
         '--warning': '#c8a830',
         '--console-command': '#4E9F3D',
         '--console-result': '#D8E9A8',
-        '--console-error': '#d85040',
+        '--console-error': '#dd6759',
         '--console-warn': '#c8a830',
         '--console-log': '#68b858',
         '--console-prompt': '#4E9F3D',
@@ -875,18 +913,18 @@ class JSConsoleApp {
         '--gutter': '#1E5128',
         '--gutter-active': '#4E9F3D',
         '--statusbar-bg': '#141514',
-        '--statusbar-text': '#4a6838',
+        '--statusbar-text': '#6f8a55',
       },
       editor: {
         rules: [
-          { token: 'comment', foreground: '4a6838', fontStyle: 'italic' },
+          { token: 'comment', foreground: '6f8a55', fontStyle: 'italic' },
           { token: 'keyword', foreground: '4E9F3D' },
           { token: 'string', foreground: 'D8E9A8' },
           { token: 'number', foreground: '68b858' },
           { token: 'variable', foreground: 'D8E9A8' },
           { token: 'function', foreground: 'c8a830' },
           { token: 'type', foreground: '68b858' },
-          { token: 'tag', foreground: 'd85040' },
+          { token: 'tag', foreground: 'd85946' },
           { token: 'attribute.name', foreground: 'c8a830' },
           { token: 'attribute.value', foreground: 'D8E9A8' },
         ],
@@ -927,17 +965,20 @@ class JSConsoleApp {
         '--text-faint': '#AAAAAA',
         '--text-heading': '#FFFFFF',
         '--text-on-accent': '#000000',
+        '--text-on-success': '#000000',
         '--accent': '#FFFF00',
         '--accent-hover': '#FFD700',
         '--accent-light': '#FFFF66',
+        '--accent-text': '#ffff00',
         '--success': '#00FF00',
         '--success-hover': '#33FF33',
         '--danger': '#FF0000',
         '--danger-hover': '#FF3333',
+        '--danger-text': '#ff2424',
         '--warning': '#FFFF00',
         '--console-command': '#00FF00',
         '--console-result': '#FFFFFF',
-        '--console-error': '#FF0000',
+        '--console-error': '#ff2424',
         '--console-warn': '#FFFF00',
         '--console-log': '#00FFFF',
         '--console-prompt': '#FFFF00',
@@ -999,13 +1040,16 @@ class JSConsoleApp {
         '--text-faint': '#555555',
         '--text-heading': '#000000',
         '--text-on-accent': '#FFFFFF',
+        '--text-on-success': '#FFFFFF',
         '--accent': '#0000CC',
         '--accent-hover': '#0000FF',
         '--accent-light': '#3333FF',
+        '--accent-text': '#0000cc',
         '--success': '#006600',
         '--success-hover': '#008800',
         '--danger': '#CC0000',
         '--danger-hover': '#FF0000',
+        '--danger-text': '#cc0000',
         '--warning': '#996600',
         '--console-command': '#006600',
         '--console-result': '#000000',
@@ -1183,6 +1227,10 @@ class JSConsoleApp {
       this.currentFile = data.value;
     });
 
+    this.stateManager.subscribe('state:changed:session.template', () => {
+      this.updateTemplateName();
+    });
+
     this.stateManager.subscribe('state:changed:files', () => {
       this.renderFileTabs();
     });
@@ -1192,6 +1240,8 @@ class JSConsoleApp {
     // Apply basic UI state before initializing editor (but not Monaco theme yet)
     this.applyUITheme(); // New method for non-Monaco UI elements
     this.renderFileTabs(); // Set initial file tabs state
+    this.ensureTemplate();
+    this.updateTemplateName();
 
     await this.initializeMonacoEditor();
 
@@ -1249,16 +1299,7 @@ class JSConsoleApp {
         const rawLanguage = currentFileObj
           ? currentFileObj.language
           : 'javascript';
-        const monacoLangMap = {
-          jsx: 'javascript',
-          tsx: 'typescript',
-          'preact-jsx': 'javascript',
-          'solid-jsx': 'javascript',
-          lit: 'javascript',
-          svelte: 'html',
-          vue: 'html',
-        };
-        const initialLanguage = monacoLangMap[rawLanguage] || rawLanguage;
+        const initialLanguage = this.monacoLanguage(rawLanguage);
 
         this.editor = monaco.editor.create(
           document.getElementById('monaco-editor'),
@@ -2125,6 +2166,20 @@ declare function help(): void;
     this.editor.getAction('editor.action.formatDocument').run();
   }
 
+  /** Monaco language id used to highlight one of the project's languages. */
+  monacoLanguage(language) {
+    const monacoLangMap = {
+      jsx: 'javascript',
+      tsx: 'typescript',
+      'preact-jsx': 'javascript',
+      'solid-jsx': 'javascript',
+      lit: 'javascript',
+      svelte: 'html',
+      vue: 'html',
+    };
+    return monacoLangMap[language] || language;
+  }
+
   switchFile(filePath) {
     if (!this.editor) return;
 
@@ -2172,17 +2227,10 @@ declare function help(): void;
     // Update Monaco editor language
     const model = this.editor.getModel();
     if (this.monaco) {
-      const monacoLangMap = {
-        jsx: 'javascript',
-        tsx: 'typescript',
-        'preact-jsx': 'javascript',
-        'solid-jsx': 'javascript',
-        lit: 'javascript',
-        svelte: 'html',
-        vue: 'html',
-      };
-      const monacoLang = monacoLangMap[newFile.language] || newFile.language;
-      this.monaco.editor.setModelLanguage(model, monacoLang);
+      this.monaco.editor.setModelLanguage(
+        model,
+        this.monacoLanguage(newFile.language),
+      );
     }
 
     this.editor.setValue(newFile.content);
@@ -2197,6 +2245,16 @@ declare function help(): void;
     setTimeout(() => {
       this.isSwitchingTabs = false;
     }, 100);
+  }
+
+  /**
+   * Open a file whose stored content was just replaced. Unlike switchFile, this
+   * does not first save the editor's text, which would overwrite that content
+   * when the same file is already open.
+   */
+  switchFileFresh(filePath) {
+    this.currentFile = null;
+    this.switchFile(filePath);
   }
 
   render() {
@@ -2521,8 +2579,16 @@ declare function help(): void;
       this.htmlRenderer.renderFrame.style.backgroundColor = this.isDarkTheme
         ? '#161b22'
         : '#ffffff';
-      this.htmlRenderer.updateFrame();
     }
+  }
+
+  // Example path for the new-file inputs, in the kind of file the project uses
+  exampleFilePath(folder = 'components/') {
+    const files = this.stateManager.getState('files') || [];
+    const extension = files
+      .map((f) => f.path.match(/\.(jsx|tsx|svelte|vue|ts)$/i)?.[1].toLowerCase())
+      .find(Boolean);
+    return `${folder}Button.${extension || 'js'}`;
   }
 
   setupNewFileButton() {
@@ -2532,6 +2598,7 @@ declare function help(): void;
     if (!sidebarBtn || !form || !input) return;
 
     const show = () => {
+      input.placeholder = this.exampleFilePath();
       form.hidden = false;
       input.value = '';
       input.focus();
@@ -2562,25 +2629,6 @@ declare function help(): void;
         return;
       }
 
-      const extMap = {
-        js: 'javascript',
-        jsx: 'jsx',
-        ts: 'typescript',
-        tsx: 'tsx',
-        html: 'html',
-        css: 'css',
-        json: 'json',
-        md: 'markdown',
-        txt: 'plaintext',
-        svelte: 'svelte',
-        vue: 'vue',
-      };
-      const parts = rawName.split('.');
-      const ext = parts.length > 1 ? parts.pop().toLowerCase() : '';
-      let language = extMap[ext] || 'plaintext';
-      if (ext === 'jsx' && rawName.includes('.solid')) language = 'solid-jsx';
-      if (ext === 'jsx' && rawName.includes('.preact')) language = 'preact-jsx';
-
       const files = this.stateManager.getState('files') || [];
 
       if (files.find((f) => f.path === rawName)) {
@@ -2591,6 +2639,7 @@ declare function help(): void;
         return;
       }
 
+      const language = window.BuildPipeline.languageForPath(rawName, files);
       const newFile = { path: rawName, language, content: '' };
       files.push(newFile);
       this.stateManager.setState('files', files);
@@ -2865,6 +2914,11 @@ declare function help(): void;
       jsx: 'atom',
       typescript: 'code-2',
       tsx: 'atom',
+      'solid-jsx': 'atom',
+      'preact-jsx': 'atom',
+      svelte: 'component',
+      vue: 'component',
+      lit: 'component',
       html: 'globe',
       css: 'paintbrush',
       json: 'braces',
@@ -2940,15 +2994,17 @@ declare function help(): void;
 
             const folderBtn = document.createElement('button');
             folderBtn.className = 'sidebar-folder-toggle';
-            folderBtn.style.paddingLeft = `${6 + depth * 12}px`;
+            folderBtn.style.setProperty('--depth', depth);
+            folderBtn.setAttribute('aria-expanded', String(!isCollapsed));
             folderBtn.innerHTML = `
             <span class="folder-chevron" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
-            <span class="sidebar-file-icon" aria-hidden="true"><i data-lucide="folder"></i></span>
+            <span class="sidebar-file-icon" aria-hidden="true"><i data-lucide="folder" class="folder-closed"></i><i data-lucide="folder-open" class="folder-opened"></i></span>
             <span class="sidebar-folder-name"></span>`;
             folderBtn.querySelector('.sidebar-folder-name').textContent =
               folderName;
             folderBtn.addEventListener('click', () => {
               const nowCollapsed = folderEl.classList.toggle('collapsed');
+              folderBtn.setAttribute('aria-expanded', String(!nowCollapsed));
               if (nowCollapsed) {
                 this.collapsedFolders.add(folderPath);
               } else {
@@ -2961,6 +3017,7 @@ declare function help(): void;
 
             const folderContent = document.createElement('div');
             folderContent.className = 'sidebar-folder-content';
+            folderContent.style.setProperty('--depth', depth);
             renderTree(node[folderName], folderContent, depth + 1, folderPath);
 
             folderEl.appendChild(folderBtn);
@@ -2977,7 +3034,7 @@ declare function help(): void;
           const btn = document.createElement('button');
           btn.className = `sidebar-file-item${file.path === this.currentFile ? ' active' : ''}`;
           btn.dataset.path = file.path;
-          btn.style.paddingLeft = `${6 + depth * 12}px`;
+          btn.style.setProperty('--depth', depth);
           btn.setAttribute('aria-label', `Open ${file.path}`);
           btn.innerHTML = `
             <span class="sidebar-file-icon" aria-hidden="true"><i data-lucide="${icon}"></i></span>
@@ -2993,6 +3050,11 @@ declare function help(): void;
           container.appendChild(btn);
         });
       };
+      // Files line up with folder icons, past the space a chevron takes up
+      sidebarFileList.classList.toggle(
+        'has-folders',
+        files.some((file) => file.path.includes('/')),
+      );
       renderTree(tree, sidebarFileList);
     }
 
@@ -3119,7 +3181,10 @@ declare function help(): void;
   }
 
   createFileInFolder(folderPath) {
-    const fileName = prompt('File name:', 'newfile.js');
+    const fileName = prompt(
+      `New file in ${folderPath}/\nTo add a subfolder, include it in the name, e.g. ${this.exampleFilePath('forms/')}`,
+      'newfile.js',
+    );
     if (!fileName || !fileName.trim()) return;
 
     const fullPath = `${folderPath}/${fileName.trim()}`;
@@ -3133,21 +3198,9 @@ declare function help(): void;
       return;
     }
 
-    const ext = fullPath.split('.').pop().toLowerCase();
-    const extToLang = {
-      js: 'javascript',
-      jsx: 'jsx',
-      ts: 'typescript',
-      tsx: 'tsx',
-      html: 'html',
-      css: 'css',
-      json: 'json',
-      md: 'markdown',
-    };
-
     files.push({
       path: fullPath,
-      language: extToLang[ext] || 'plaintext',
+      language: window.BuildPipeline.languageForPath(fullPath, files),
       content: '',
     });
     this.stateManager.setState('files', files);
@@ -3248,41 +3301,40 @@ declare function help(): void;
       return;
     }
 
-    const extMap = {
-      js: 'javascript',
-      jsx: 'jsx',
-      ts: 'typescript',
-      tsx: 'tsx',
-      html: 'html',
-      css: 'css',
-      json: 'json',
-      md: 'markdown',
-      txt: 'plaintext',
-      svelte: 'svelte',
-      vue: 'vue',
-    };
-
     const file = files.find((f) => f.path === oldPath);
     if (!file) return;
 
+    // Keep edits that the debounced save has not written yet
+    const openFile = files.find((f) => f.path === this.currentFile);
+    if (openFile && this.editor) openFile.content = this.editor.getValue();
+
+    // Imports and HTML tags follow the file to its new name
+    const changes = window.buildPipeline.renameReferences(files, oldPath, newPath);
+    const language = window.BuildPipeline.languageForPath(newPath, files, file);
+    files.forEach((f) => {
+      if (changes.has(f.path)) f.content = changes.get(f.path);
+    });
     file.path = newPath;
-    const parts = newPath.split('.');
-    const ext = parts.length > 1 ? parts.pop().toLowerCase() : '';
-    file.language = extMap[ext] || 'plaintext';
+    file.language = language;
 
     this.stateManager.setState('files', files);
 
-    if (this.currentFile === oldPath) {
+    if (openFile === file) {
       this.currentFile = newPath;
       this.stateManager.setState('session.openFile', newPath);
       if (this.editor && this.monaco) {
         this.monaco.editor.setModelLanguage(
           this.editor.getModel(),
-          file.language,
+          this.monacoLanguage(language),
         );
       }
     }
+    // Reload the open file if its references were rewritten
+    if (openFile && this.editor?.getValue() !== openFile.content) {
+      this.switchFileFresh(openFile.path);
+    }
 
+    this.render();
     this.updateStatus(`Renamed to ${newPath}`);
   }
 
@@ -3379,6 +3431,40 @@ declare function help(): void;
     this.consoleEngine.addOutput('warn', [
       '🛑 Emergency stop activated - Execution halted',
     ]);
+  }
+
+  /** Show the selected starter template in the status bar. */
+  updateTemplateName() {
+    const label = document.getElementById('template-name');
+    if (!label) return;
+    const key = this.stateManager.getState('session.template');
+    const name = JSConsoleApp.templateName(key) || JSConsoleApp.templateName('blank');
+    label.textContent = name;
+    label.title = `Starter template: ${name}`;
+  }
+
+  static templateName(key) {
+    if (key === 'blank') return 'Blank Project';
+    return Object.hasOwn(JSConsoleApp.TEMPLATES, key)
+      ? JSConsoleApp.TEMPLATES[key].name
+      : null;
+  }
+
+  // Projects that don't say which template they use get the closest match
+  ensureTemplate() {
+    if (JSConsoleApp.templateName(this.stateManager.getState('session.template'))) return;
+    this.stateManager.setState(
+      'session.template',
+      this.detectTemplate(this.stateManager.getState('files') || []),
+    );
+  }
+
+  detectTemplate(files) {
+    return detectTemplate(
+      files,
+      JSConsoleApp.TEMPLATES,
+      StateManager.DEFAULT_STATE.files,
+    );
   }
 
   updateStatus(message) {
@@ -4080,7 +4166,14 @@ declare function help(): void;
     this.updateStatus('Generating share URL…');
     try {
       const payload = JSON.stringify(
-        files.map((f) => ({ p: f.path, l: f.language, c: f.content })),
+        files.map((f, i) => ({
+          p: f.path,
+          l: f.language,
+          c: f.content,
+          // The template rides on the first file so older versions of the app,
+          // which expect a plain list of files, can still open the link.
+          ...(i === 0 && { t: this.stateManager.getState('session.template') }),
+        })),
       );
       const brotli = await getBrotli();
       const compressed = brotli.compress(new TextEncoder().encode(payload), {
@@ -4163,6 +4256,7 @@ declare function help(): void;
         return false;
       }
 
+      const paths = new Set();
       const files = data
         .filter(
           (f) =>
@@ -4171,7 +4265,9 @@ declare function help(): void;
             typeof f.c === 'string' &&
             this._isSafeSharedPath(f.p) &&
             limits.languages.has(f.l) &&
-            f.c.length <= limits.maxFileBytes,
+            f.c.length <= limits.maxFileBytes &&
+            !paths.has(f.p) &&
+            paths.add(f.p),
         )
         .map((f) => ({
           path: f.p,
@@ -4185,7 +4281,12 @@ declare function help(): void;
       if (files.length === 0 || totalBytes > limits.maxTotalBytes) return false;
 
       this.stateManager.setState('files', files);
-      this.switchFile(files[0].path);
+      const template = data[0]?.t;
+      this.stateManager.setState(
+        'session.template',
+        JSConsoleApp.templateName(template) ? template : this.detectTemplate(files),
+      );
+      this.switchFileFresh(files[0].path);
       history.replaceState(
         null,
         '',
@@ -4243,7 +4344,7 @@ declare function help(): void;
     blankCard.className = 'welcome-picker-card';
     blankCard.innerHTML = `
       <div class="welcome-picker-card-icon">${JSConsoleApp.TEMPLATE_ICONS.blank}</div>
-      <div class="welcome-picker-card-name">Blank Project</div>
+      <div class="welcome-picker-card-name">${JSConsoleApp.templateName('blank')}</div>
       <div class="welcome-picker-card-desc">Start from scratch</div>`;
     blankCard.addEventListener('click', () => {
       picker.hidden = true;
@@ -4568,11 +4669,9 @@ declare function help(): void;
       content: f.content,
     }));
 
-    // Clear out current file so switchFile doesn't overwrite new HTML with old HTML
-    this.currentFile = null;
-
     this.stateManager.setState('files', files);
-    this.switchFile(files[0].path);
+    this.stateManager.setState('session.template', key);
+    this.switchFileFresh(files[0].path);
     this.render();
     this.updateStatus(`Loaded template: ${tmpl.name}`);
   }
@@ -4638,6 +4737,71 @@ declare function help(): void;
     }
   }
 
+  /** Add files from disk to the project, replacing files with the same name. */
+  async importFiles(droppedFiles) {
+    const limits = StateManager.STATE_LIMITS;
+    const read = await Promise.all(
+      droppedFiles.map(async (file) => ({
+        path: file.name,
+        // A character takes at most 4 bytes, so larger files cannot fit
+        content:
+          file.size <= limits.maxFileContentLength * 4
+            ? await file.text().catch(() => null)
+            : null,
+      })),
+    );
+
+    // Read the project after the await so edits made meanwhile are kept
+    const files = this.stateManager.getState('files') || [];
+    let total = files.reduce((sum, f) => sum + f.content.length, 0);
+    const imported = [];
+    const skipped = [];
+    for (const { path, content } of read) {
+      const existing = files.find((f) => f.path === path);
+      const added = (content?.length || 0) - (existing?.content.length || 0);
+      if (
+        content === null ||
+        content.length > limits.maxFileContentLength ||
+        total + added > limits.maxTotalContentLength ||
+        (!existing && files.length >= limits.maxFiles) ||
+        !this.stateManager.isSafeFilePath(path)
+      ) {
+        skipped.push(path);
+        continue;
+      }
+      total += added;
+      if (existing) {
+        existing.content = content;
+      } else {
+        files.push({
+          path,
+          language: window.BuildPipeline.languageForPath(path, files),
+          content,
+        });
+      }
+      imported.push(path);
+    }
+
+    if (skipped.length > 0) {
+      this.consoleEngine.addOutput('warn', [
+        `Not imported, either unreadable or over the project's size limits: ${skipped.join(', ')}`,
+      ]);
+    }
+    if (imported.length === 0) {
+      this.updateStatus('No files imported');
+      return;
+    }
+
+    this.stateManager.setState('files', files);
+    const last = imported[imported.length - 1];
+    if (imported.includes(this.currentFile)) {
+      this.switchFileFresh(last);
+    } else {
+      this.switchFile(last);
+    }
+    this.updateStatus(`Imported ${imported.length} file(s)`);
+  }
+
   // ========== Drag & Drop File Upload ==========
   setupDragDrop() {
     let dragCounter = 0;
@@ -4668,52 +4832,7 @@ declare function help(): void;
       const droppedFiles = e.dataTransfer?.files;
       if (!droppedFiles || droppedFiles.length === 0) return;
 
-      const files = this.stateManager.getState('files') || [];
-      const validFiles = Array.from(droppedFiles).filter(
-        (f) => f.size <= 500_000,
-      );
-      if (validFiles.length === 0) return;
-
-      let loaded = 0;
-
-      validFiles.forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const content = ev.target.result;
-          const ext = file.name.split('.').pop().toLowerCase();
-          const langMap = {
-            js: 'javascript',
-            jsx: 'jsx',
-            ts: 'typescript',
-            tsx: 'tsx',
-            html: 'html',
-            htm: 'html',
-            css: 'css',
-            json: 'json',
-            md: 'markdown',
-            txt: 'plaintext',
-            svelte: 'svelte',
-            vue: 'vue',
-          };
-          const language = langMap[ext] || 'plaintext';
-
-          // Replace existing or add new
-          const idx = files.findIndex((f) => f.path === file.name);
-          if (idx !== -1) {
-            files[idx].content = content;
-          } else {
-            files.push({ path: file.name, language, content });
-          }
-
-          loaded++;
-          if (loaded === validFiles.length) {
-            this.stateManager.setState('files', files);
-            this.switchFile(file.name);
-            this.updateStatus(`Imported ${loaded} file(s)`);
-          }
-        };
-        reader.readAsText(file);
-      });
+      this.importFiles(Array.from(droppedFiles));
     });
   }
 }
