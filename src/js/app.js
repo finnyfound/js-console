@@ -299,16 +299,18 @@ class JSConsoleApp {
 
   async formatEditorCode() {
     const parsers = {
-      javascript: { parser: 'babel', plugin: 'babel' },
-      html: { parser: 'html', plugin: 'html' },
-      css: { parser: 'css', plugin: 'postcss' },
+      javascript: 'babel',
+      html: 'html',
+      css: 'css',
     };
-    const config = parsers[this.currentFile.language];
-    if (config && typeof prettier !== 'undefined') {
+    const parser = parsers[this.currentFile.language];
+    if (parser && typeof prettier !== 'undefined') {
       try {
         const formatted = await prettier.format(this.editor.getValue(), {
-          parser: config.parser,
-          plugins: [prettierPlugins[config.plugin]],
+          parser,
+          // JavaScript needs both babel and estree, and HTML can contain
+          // scripts and styles
+          plugins: Object.values(prettierPlugins),
           printWidth: 80,
           tabWidth: 2,
           semi: true,
