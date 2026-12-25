@@ -4,11 +4,27 @@
  */
 class StateManager {
   // Schema version for state migration
-  static STATE_VERSION = '1.0.0';
+  static STATE_VERSION = '2.2.0';
 
   // Storage keys configuration
   static STORAGE_KEYS = {
     appState: 'js-console-app-state',
+    // Raw copy of saved state that could not be loaded, kept for recovery
+    rejectedState: 'js-console-app-state-rejected',
+  };
+
+  static STATE_LIMITS = {
+    maxPathLength: 240,
+    // Size limits apply when files are imported. They must not decide whether a
+    // saved project loads, or outgrowing them would throw away the user's work.
+    maxFiles: 100,
+    maxFileContentLength: 200000,
+    maxTotalContentLength: 1000000,
+    languages: new Set([
+      'javascript', 'jsx', 'typescript', 'tsx', 'html', 'css',
+      'preact-jsx', 'lit', 'svelte', 'vue', 'solid-jsx',
+      'json', 'markdown', 'plaintext',
+    ]),
   };
 
   // Default state schema
@@ -16,12 +32,19 @@ class StateManager {
     version: StateManager.STATE_VERSION,
     preferences: {
       theme: 'dark',
+      themeMode: 'dark',
+      darkPalette: 'deep-navy',
+      lightPalette: 'botanical',
       language: 'javascript',
       fontSize: 14,
       minimap: false,
     },
-    codeContent: {
-      javascript: `// Welcome to JS Formatter Console!
+
+    files: [
+      {
+        path: 'script.js',
+        language: 'javascript',
+        content: `// Welcome to JS Formatter Console!
 // Press Ctrl+Enter (Cmd+Enter on Mac) to run.
 
 // --- Logging ---
@@ -41,7 +64,11 @@ console.log("Doubled:", doubled);
 // --- Async ---
 const result = await Promise.resolve("Async works too!");
 console.log(result);`,
-      html: `<!-- Switch to the Output tab to preview this -->
+      },
+      {
+        path: 'index.html',
+        language: 'html',
+        content: `<!-- Switch to the Output tab to preview this -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -53,17 +80,22 @@ console.log(result);`,
   <div class="card">
     <div class="badge">Live Preview</div>
     <h1>JS Formatter Console</h1>
-    <p>Edit the <strong>HTML</strong> and <strong>CSS</strong> tabs, then check the <strong>Output</strong> tab to see your page rendered live.</p>
+    <p>Edit the files, then check the <strong>Output</strong> tab to see your page rendered live.</p>
     <div class="features">
-      <div class="feature">⚡ JavaScript</div>
-      <div class="feature">🎨 CSS</div>
-      <div class="feature">📄 HTML</div>
+      <div class="feature">JavaScript</div>
+      <div class="feature">CSS</div>
+      <div class="feature">HTML</div>
     </div>
-    <button onclick="this.textContent = '🎉 It works!'" class="btn">Click me</button>
+    <button onclick="this.textContent = 'It works!'" class="btn">Click me</button>
   </div>
+  <script type="module" src="script.js"></script>
 </body>
 </html>`,
-      css: `/* Switch to the Output tab to preview styles */
+      },
+      {
+        path: 'style.css',
+        language: 'css',
+        content: `/* Switch to the Output tab to preview styles */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
@@ -101,54 +133,51 @@ body {
 }
 
 h1 {
-  color: #e6edf3;
   font-size: 1.75rem;
   font-weight: 700;
+  color: #e6edf3;
   margin-bottom: 0.75rem;
 }
 
 p {
-  color: #7d8590;
+  color: #8b949e;
   font-size: 0.95rem;
-  line-height: 1.6;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .features {
   display: flex;
-  gap: 0.75rem;
+  gap: 0.5rem;
   justify-content: center;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .feature {
   background: #21262d;
   color: #e6edf3;
-  border-radius: 8px;
-  padding: 6px 14px;
+  padding: 6px 12px;
+  border-radius: 6px;
   font-size: 0.85rem;
-  font-weight: 500;
 }
 
 .btn {
-  background: #0891b2;
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  padding: 10px 28px;
-  font-size: 0.95rem;
+  background: #238636;
+  color: #ffffff;
+  border: 1px solid rgba(240,246,252,0.1);
+  padding: 10px 20px;
+  border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: .2s ease;
 }
 
-.btn:hover {
-  background: #0e7490;
-}`,
-    },
+.btn:hover { background: #2ea043; }`,
+      },
+    ],
     session: {
-      currentLanguage: 'javascript',
-      lastSaved: null,
+      openFile: 'script.js',
+      template: 'blank', // key of the selected starter template
+      paneSize: 50,
       autoSaveEnabled: true,
     },
   };
@@ -167,30 +196,41 @@ p {
    * Load and validate state from localStorage
    */
   loadState() {
+    let storedState = null;
     try {
-      const storedState = localStorage.getItem(
-        StateManager.STORAGE_KEYS.appState,
-      );
-
-      if (!storedState) {
-        return this.createDefaultState();
-      }
+      storedState = localStorage.getItem(StateManager.STORAGE_KEYS.appState);
+      if (!storedState) return this.createDefaultState();
 
       const parsedState = JSON.parse(storedState);
 
-      // Validate state schema
-      if (!this.validateState(parsedState)) {
-        return this.createDefaultState();
-      }
-
-      // Check version compatibility
-      if (parsedState.version !== StateManager.STATE_VERSION) {
-        return this.migrateState(parsedState);
-      }
-      return parsedState;
+      // Migrate before validating: older schemas are not valid current state
+      const state =
+        parsedState?.version === StateManager.STATE_VERSION
+          ? parsedState
+          : this.migrateState(parsedState);
+      if (this.validateState(state)) return state;
+      console.error('Saved state is not valid');
     } catch (error) {
       console.error('Failed to load state:', error);
-      return this.createDefaultState();
+    }
+
+    this.keepRejectedState(storedState);
+    return this.createDefaultState();
+  }
+
+  /**
+   * Keep saved state that could not be loaded, since the defaults that replace
+   * it will be saved over the original.
+   */
+  keepRejectedState(storedState) {
+    if (!storedState) return;
+    try {
+      localStorage.setItem(StateManager.STORAGE_KEYS.rejectedState, storedState);
+      console.warn(
+        `The unreadable project was kept in localStorage under "${StateManager.STORAGE_KEYS.rejectedState}".`,
+      );
+    } catch (error) {
+      console.error('Failed to keep the unreadable project:', error);
     }
   }
 
@@ -206,40 +246,91 @@ p {
    */
   validateState(state) {
     if (!state || typeof state !== 'object') return false;
-    if (!state.preferences || !state.codeContent || !state.session)
-      return false;
+    if (!state.preferences || !state.session) return false;
+    // Must have the new files array — old codeContent states are handled by migrateState
+    if (!Array.isArray(state.files) || state.files.length === 0) return false;
 
     // Validate required preference keys
-    const requiredPrefs = ['theme', 'autoRun', 'language'];
+    const requiredPrefs = ['theme', 'language'];
     for (const key of requiredPrefs) {
       if (!(key in state.preferences)) return false;
     }
 
-    // Validate required code content keys
-    const requiredCode = ['javascript', 'html', 'css'];
-    for (const key of requiredCode) {
-      if (!(key in state.codeContent)) return false;
+    const paths = new Set();
+    for (const file of state.files) {
+      if (
+        !file ||
+        typeof file.path !== 'string' ||
+        typeof file.language !== 'string' ||
+        typeof file.content !== 'string' ||
+        !StateManager.STATE_LIMITS.languages.has(file.language) ||
+        !this.isSafeFilePath(file.path) ||
+        paths.has(file.path)
+      ) {
+        return false;
+      }
+      paths.add(file.path);
     }
 
     return true;
   }
 
+  isSafeFilePath(path) {
+    if (
+      path.length === 0 ||
+      path.length > StateManager.STATE_LIMITS.maxPathLength ||
+      path.includes('\\') ||
+      path.includes('\0') ||
+      path.startsWith('/')
+    ) {
+      return false;
+    }
+    return path.split('/').every((part) => part && part !== '.' && part !== '..');
+  }
+
   /**
-   * Migrate state from older versions
+   * Migrate state from older versions. The caller validates the result.
    */
   migrateState(oldState) {
     const newState = this.createDefaultState();
+    newState.session.template = null; // unknown: the app detects it
 
     // Preserve valid data from old state
     try {
       if (oldState.preferences) {
         Object.assign(newState.preferences, oldState.preferences);
       }
-      if (oldState.codeContent) {
-        Object.assign(newState.codeContent, oldState.codeContent);
-      }
       if (oldState.session) {
-        Object.assign(newState.session, oldState.session);
+        if (oldState.session.openFile) {
+          newState.session.openFile = oldState.session.openFile;
+        } else if (oldState.session.currentLanguage) {
+          const langToFile = {
+            javascript: 'script.js',
+            html: 'index.html',
+            css: 'style.css',
+          };
+          newState.session.openFile =
+            langToFile[oldState.session.currentLanguage] || 'script.js';
+        }
+      }
+
+      if (oldState.files && Array.isArray(oldState.files)) {
+        newState.files = oldState.files;
+      } else if (oldState.codeContent) {
+        const langMap = {
+          javascript: 'script.js',
+          html: 'index.html',
+          css: 'style.css',
+        };
+        newState.files = newState.files.map((f) => {
+          const oldLang = Object.keys(langMap).find(
+            (l) => langMap[l] === f.path,
+          );
+          if (oldLang && oldState.codeContent[oldLang]) {
+            return { ...f, content: oldState.codeContent[oldLang] };
+          }
+          return f;
+        });
       }
     } catch (error) {
       // Migration failed, use defaults
@@ -252,6 +343,9 @@ p {
    * Save state to localStorage
    */
   saveState(immediate = false) {
+    // Mark state as dirty; cleared once a write actually completes
+    this._dirty = true;
+
     if (!immediate && this.autoSaveTimeout) {
       clearTimeout(this.autoSaveTimeout);
     }
@@ -263,6 +357,7 @@ p {
           StateManager.STORAGE_KEYS.appState,
           JSON.stringify(this.state),
         );
+        this._dirty = false;
         this.notifySubscribers('state:saved', {
           timestamp: this.state.session.lastSaved,
         });
@@ -288,9 +383,10 @@ p {
       this.saveState(true);
     });
 
-    // Save state periodically
+    // Periodic safety-net save (mainly for mobile where beforeunload is unreliable).
+    // Only writes if state has been mutated since the last successful save.
     setInterval(() => {
-      if (this.state.session.autoSaveEnabled) {
+      if (this.state.session.autoSaveEnabled && this._dirty) {
         this.saveState(true);
       }
     }, 30000); // Every 30 seconds

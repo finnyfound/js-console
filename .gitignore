@@ -6,6 +6,7 @@ dist/
 *.min.js
 *.obf.js
 *.min.css
+vite.config.js.timestamp-*.mjs
 
 # Logs
 *.log
@@ -29,3 +30,7 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Planning documents
+/REQUIREMENTS.md
+/docs/
