@@ -4748,7 +4748,7 @@ declare function help(): void;
     bar.appendChild(closeBtn);
 
     const frame = document.createElement('iframe');
-    frame.sandbox = 'allow-scripts';
+    frame.sandbox = 'allow-scripts allow-modals';
     frame.title = 'Fullscreen Preview';
 
     container.appendChild(bar);
