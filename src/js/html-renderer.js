@@ -1,21 +1,34 @@
+/**
+ * Shows a project in the sandboxed preview iframe. The preview talks to the app
+ * only through messages, which app.js receives.
+ */
 class HTMLRenderer {
+  static EMPTY_PAYLOAD = {
+    html: '',
+    css: '',
+    js: '',
+    importMap: null,
+    errors: [],
+    remoteModules: [],
+  };
+
+  /** Preview script with the helpers user code may call. */
+  static HELPERS = `
+            (function() {
+                window.$ = function(selector) { return document.querySelector(selector); };
+                window.$$ = function(selector) { return Array.from(document.querySelectorAll(selector)); };
+                window.help = function() {
+                    console.log('JS Console helpers:\\n  $(sel)  — querySelector\\n  $$(sel) — querySelectorAll (array)\\n  console.* — log / table / group / time / count / assert / dir / clear');
+                };
+            })();`;
+
   constructor() {
     this.renderFrame = document.getElementById('render-frame');
-    this.htmlContent = '';
-    this.cssContent = '';
-    this.jsContent = '';
-    this.customStyles = [];
-    this.customScripts = [];
-    this.lastRenderedContent = ''; // Track last rendered content to prevent unnecessary updates
     // A capability scoped to one generated preview document. It prevents a
     // document that navigates the iframe from impersonating the preview.
     this.frameToken = null;
 
-    this.setupRenderFrame();
-  }
-
-  setupRenderFrame() {
-    this.updateFrame();
+    this.clear();
   }
 
   /**
@@ -25,7 +38,7 @@ class HTMLRenderer {
    * names no module, so the event is captured and each module is requested
    * again to find the one that failed.
    */
-  static errorReporter(remoteModules = []) {
+  static errorReporter(remoteModules) {
     // `<` is escaped so a module name cannot close the <script> element.
     const modules = JSON.stringify(remoteModules).replace(/</g, '\\u003c');
     return `
@@ -104,25 +117,11 @@ class HTMLRenderer {
   }
 
   /**
-   * Build the complete iframe document.
-   * When called with a pipeline payload ({ html, css, js, importMap, errors,
-   * remoteModules }) it uses that data directly. Otherwise falls back to the
-   * legacy content properties.
+   * Preview script that sends console output to the app, and runs the commands
+   * typed in the app's console.
    */
-  buildCompleteDocument(payload = null, frameToken = this.frameToken) {
-    const htmlContent = payload ? payload.html : this.htmlContent;
-    const cssContent = payload ? payload.css : this.cssContent;
-    const jsContent = payload ? payload.js : this.jsContent;
-    const importMap = payload ? payload.importMap : null;
-    const pipelineErrors = payload ? payload.errors || [] : [];
-
-    const allStyles = `
-            *, *::before, *::after { box-sizing: border-box; }
-            ${this.customStyles.join('\n')}
-            ${cssContent}
-        `;
-
-    const consoleProxy = `
+  static consoleBridge(frameToken) {
+    return `
             (function() {
                 // This value stays inside this bootstrap closure. The parent
                 // requires it on every protocol message from the preview.
@@ -152,295 +151,186 @@ class HTMLRenderer {
                     return true;
                 }
 
-                // Rich serialization that preserves type info across iframe boundary.
-                // Returns a structured object with __type and __value fields.
-                // Handles circular references via a seen Map with IDs.
-                function serializeValue(val, seen, idCounter, depth) {
+                // Describes a value as { __type, __value } so its type survives
+                // the message. Repeated objects refer back to the first by id.
+                function serializeValue(val, seen, depth) {
                     if (depth >= MAX_SERIALIZATION_DEPTH) {
                         return { __type: 'truncated', __value: '[Max serialization depth reached]' };
                     }
                     if (val === null) return { __type: 'null' };
                     if (val === undefined) return { __type: 'undefined' };
-                    if (typeof val === 'string') return { __type: 'string', __value: truncateString(val) };
-                    if (typeof val === 'number') return { __type: 'number', __value: val };
-                    if (typeof val === 'boolean') return { __type: 'boolean', __value: val };
-                    if (typeof val === 'function') return { __type: 'function', __value: truncateString(val) };
-                    if (typeof val === 'symbol') return { __type: 'symbol', __value: truncateString(val) };
-                    if (typeof val === 'bigint') return { __type: 'bigint', __value: truncateString(val) };
-
-                    if (typeof val === 'object') {
-                        if (seen.has(val)) {
-                            return { __type: 'circular', __ref: seen.get(val) };
-                        }
-                        const myId = idCounter.n++;
-                        seen.set(val, myId);
-
-                        if (val instanceof Error) {
-                            return { __type: 'error', __value: { name: val.name, message: val.message, stack: val.stack || '' } };
-                        }
-                        if (val instanceof Date) {
-                            return { __type: 'date', __value: val.toISOString() };
-                        }
-                        if (val instanceof RegExp) {
-                            return { __type: 'regexp', __value: { source: val.source, flags: val.flags } };
-                        }
-                        if (val instanceof Map) {
-                            const entries = [];
-                            var mapCount = 0;
-                            val.forEach(function(v, k) {
-                                if (mapCount++ >= MAX_COLLECTION_ENTRIES) return;
-                                entries.push([serializeValue(k, seen, idCounter, depth + 1), serializeValue(v, seen, idCounter, depth + 1)]);
-                            });
-                            return { __type: 'map', __value: entries, __id: myId };
-                        }
-                        if (val instanceof Set) {
-                            const items = [];
-                            var setCount = 0;
-                            val.forEach(function(v) {
-                                if (setCount++ >= MAX_COLLECTION_ENTRIES) return;
-                                items.push(serializeValue(v, seen, idCounter, depth + 1));
-                            });
-                            return { __type: 'set', __value: items, __id: myId };
-                        }
-                        if (val instanceof HTMLElement || val instanceof Node) {
-                            var tag = val.tagName ? val.tagName.toLowerCase() : val.nodeName;
-                            var id = val.id ? '#' + val.id : '';
-                            var cls = val.classList && val.classList.length ? '.' + Array.prototype.join.call(val.classList, '.') : '';
-                            return { __type: 'dom', __value: '<' + tag + id + cls + '>' };
-                        }
-                        if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
-                            return { __type: 'typedarray', __value: Array.from(val).slice(0, MAX_COLLECTION_ENTRIES), __ctor: val.constructor.name };
-                        }
-                        if (Array.isArray(val)) {
-                            return { __type: 'array', __value: val.slice(0, MAX_COLLECTION_ENTRIES).map(function(v) { return serializeValue(v, seen, idCounter, depth + 1); }), __id: myId };
-                        }
-                        // Plain object
-                        var entries = [];
-                        var keys = Object.keys(val).slice(0, MAX_COLLECTION_ENTRIES);
-                        for (var i = 0; i < keys.length; i++) {
-                            var k = keys[i];
-                            var desc = Object.getOwnPropertyDescriptor(val, k);
-                            // Do not execute user-defined getters merely to log an object.
-                            var entry = desc && (desc.get || desc.set)
-                                ? { key: k, value: { __type: 'accessor', __value: '[Getter/Setter]' } }
-                                : { key: k, value: serializeValue(val[k], seen, idCounter, depth + 1) };
-                            if (desc && (desc.get || desc.set)) {
-                                entry.accessor = [];
-                                if (desc.get) entry.accessor.push('get');
-                                if (desc.set) entry.accessor.push('set');
-                            }
-                            entries.push(entry);
-                        }
-                        var proto = Object.getPrototypeOf(val);
-                        var protoName = (proto && proto.constructor && proto.constructor.name !== 'Object') ? proto.constructor.name : null;
-                        return { __type: 'object', __value: entries, __proto: protoName, __id: myId };
+                    if (typeof val === 'number' || typeof val === 'boolean') {
+                        return { __type: typeof val, __value: val };
+                    }
+                    if (typeof val !== 'object') {
+                        return { __type: typeof val, __value: truncateString(val) };
                     }
 
-                    return { __type: 'unknown', __value: String(val) };
+                    if (seen.has(val)) return { __type: 'circular', __ref: seen.get(val) };
+                    var myId = seen.size;
+                    seen.set(val, myId);
+                    function serializeChild(child) {
+                        return serializeValue(child, seen, depth + 1);
+                    }
+
+                    if (val instanceof Error) {
+                        return { __type: 'error', __value: { name: val.name, message: val.message, stack: val.stack || '' } };
+                    }
+                    if (val instanceof Date) {
+                        return { __type: 'date', __value: val.toISOString() };
+                    }
+                    if (val instanceof RegExp) {
+                        return { __type: 'regexp', __value: { source: val.source, flags: val.flags } };
+                    }
+                    if (val instanceof Map) {
+                        var pairs = Array.from(val).slice(0, MAX_COLLECTION_ENTRIES);
+                        return { __type: 'map', __value: pairs.map(function(pair) { return pair.map(serializeChild); }), __id: myId };
+                    }
+                    if (val instanceof Set) {
+                        return { __type: 'set', __value: Array.from(val).slice(0, MAX_COLLECTION_ENTRIES).map(serializeChild), __id: myId };
+                    }
+                    if (val instanceof Node) {
+                        var tag = val.tagName ? val.tagName.toLowerCase() : val.nodeName;
+                        var id = val.id ? '#' + val.id : '';
+                        var cls = val.classList && val.classList.length ? '.' + Array.from(val.classList).join('.') : '';
+                        return { __type: 'dom', __value: '<' + tag + id + cls + '>' };
+                    }
+                    if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
+                        return { __type: 'typedarray', __value: Array.from(val.subarray(0, MAX_COLLECTION_ENTRIES)), __ctor: val.constructor.name };
+                    }
+                    if (Array.isArray(val)) {
+                        return { __type: 'array', __value: val.slice(0, MAX_COLLECTION_ENTRIES).map(serializeChild), __id: myId };
+                    }
+                    var entries = Object.keys(val).slice(0, MAX_COLLECTION_ENTRIES).map(function(key) {
+                        // Do not execute user-defined getters merely to log an object.
+                        var desc = Object.getOwnPropertyDescriptor(val, key);
+                        var isAccessor = desc && (desc.get || desc.set);
+                        return {
+                            key: key,
+                            value: isAccessor
+                                ? { __type: 'accessor', __value: '[Getter/Setter]' }
+                                : serializeChild(val[key])
+                        };
+                    });
+                    return { __type: 'object', __value: entries, __id: myId };
                 }
 
                 function serializeArg(arg) {
-                    var seen = new Map();
-                    var idCounter = { n: 0 };
-                    return serializeValue(arg, seen, idCounter, 0);
+                    return serializeValue(arg, new Map(), 0);
                 }
 
-                function sendToParent(method, args) {
+                function send(method, args) {
                     try {
                         if (!canSendToParent()) return;
                         window.parent.postMessage({
                             type: 'console',
                             method: method,
-                            args: Array.prototype.slice.call(args).slice(0, 20).map(serializeArg),
+                            args: Array.from(args).slice(0, 20).map(serializeArg),
                             token: __frameToken
                         }, '*');
                     } catch (e) {}
                 }
 
-                function sendRaw(method, argsArray) {
-                    try {
-                        if (!canSendToParent()) return;
-                        window.parent.postMessage({
-                            type: 'console',
-                            method: method,
-                            args: argsArray.slice(0, 20).map(serializeArg),
-                            token: __frameToken
-                        }, '*');
-                    } catch (e) {}
-                }
-
-                // Basic level methods: forward verbatim.
-                ['log', 'error', 'warn', 'info'].forEach(function(m) {
-                    console[m] = function() { sendToParent(m, arguments); };
+                ['log', 'error', 'warn', 'info'].forEach(function(method) {
+                    console[method] = function() { send(method, arguments); };
                 });
-
-                // console.table(data, columns) — parent renderer expects
-                // type 'table' with args [data, columns].
-                console.table = function(data, columns) {
-                    sendRaw('table', [data, columns]);
-                };
-
-                // console.dir(obj) — parent renders as expandable.
-                console.dir = function(obj) {
-                    sendRaw('dir', [obj]);
-                };
-
-                // console.clear() — parent clears its output buffer.
-                console.clear = function() {
-                    try {
-                        if (!canSendToParent()) return;
-                        window.parent.postMessage({ type: 'console', method: 'clear', args: [], token: __frameToken }, '*');
-                    } catch (e) {}
-                };
-
-                // Grouping — map to renderer-canonical type names.
+                console.table = function(data, columns) { send('table', [data, columns]); };
+                console.dir = function(obj) { send('dir', [obj]); };
+                console.clear = function() { send('clear', []); };
                 console.group = function() {
-                    sendToParent('group-start', arguments.length ? arguments : ['console.group']);
+                    send('group-start', arguments.length ? arguments : ['console.group']);
                 };
                 console.groupCollapsed = function() {
-                    sendToParent('group-collapsed', arguments.length ? arguments : ['console.groupCollapsed']);
+                    send('group-collapsed', arguments.length ? arguments : ['console.groupCollapsed']);
                 };
-                console.groupEnd = function() {
-                    sendRaw('group-end', []);
-                };
+                console.groupEnd = function() { send('group-end', []); };
 
-                // Timers — keep state inside the iframe so the math is local
-                // and accurate; only forward the resolved string to parent.
                 var __timers = Object.create(null);
-                console.time = function(label) {
-                    label = label === undefined ? 'default' : String(label);
-                    __timers[label] = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+                console.time = function(label = 'default') {
+                    __timers[label] = performance.now();
                 };
-                console.timeEnd = function(label) {
-                    label = label === undefined ? 'default' : String(label);
+                console.timeLog = function(label = 'default') {
                     if (!(label in __timers)) {
-                        sendRaw('warn', ["Timer '" + label + "' does not exist"]);
+                        send('warn', ["Timer '" + label + "' does not exist"]);
                         return;
                     }
-                    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-                    var elapsed = now - __timers[label];
+                    var elapsed = performance.now() - __timers[label];
+                    send('log', [label + ': ' + elapsed.toFixed(3) + 'ms']);
+                };
+                console.timeEnd = function(label = 'default') {
+                    console.timeLog(label);
                     delete __timers[label];
-                    sendRaw('log', [label + ': ' + elapsed.toFixed(3) + 'ms']);
-                };
-                console.timeLog = function(label) {
-                    label = label === undefined ? 'default' : String(label);
-                    if (!(label in __timers)) {
-                        sendRaw('warn', ["Timer '" + label + "' does not exist"]);
-                        return;
-                    }
-                    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-                    var elapsed = now - __timers[label];
-                    sendRaw('log', [label + ': ' + elapsed.toFixed(3) + 'ms']);
                 };
 
-                // Counters — also iframe-local.
                 var __counters = Object.create(null);
-                console.count = function(label) {
-                    label = label === undefined ? 'default' : String(label);
+                console.count = function(label = 'default') {
                     __counters[label] = (__counters[label] || 0) + 1;
-                    sendRaw('log', [label + ': ' + __counters[label]]);
+                    send('log', [label + ': ' + __counters[label]]);
                 };
-                console.countReset = function(label) {
-                    label = label === undefined ? 'default' : String(label);
+                console.countReset = function(label = 'default') {
                     __counters[label] = 0;
                 };
 
-                // Assertions — only forward when the assertion fails.
-                console.assert = function(condition) {
+                console.assert = function(condition, ...details) {
                     if (condition) return;
-                    var rest = Array.prototype.slice.call(arguments, 1);
-                    var msg = rest.length
-                        ? rest.map(function(a) {
-                            try { return typeof a === 'object' ? JSON.stringify(a) : String(a); }
-                            catch (e) { return '[Object]'; }
-                        }).join(' ')
-                        : '';
-                    sendRaw('error', ['Assertion failed: ' + msg]);
+                    var message = details.map(function(detail) {
+                        try { return typeof detail === 'object' ? JSON.stringify(detail) : String(detail); }
+                        catch (e) { return '[Object]'; }
+                    }).join(' ');
+                    send('error', ['Assertion failed: ' + message]);
                 };
 
-                // Unhandled promise rejections become console errors so they
-                // surface in the parent panel just like sync throws.
                 window.addEventListener('unhandledrejection', function(ev) {
                     var reason = ev.reason;
-                    var msg = (reason && reason.stack)
-                        ? reason.stack
-                        : (reason && reason.message)
-                            ? reason.message
-                            : String(reason);
-                    sendRaw('error', ['Unhandled promise rejection: ' + msg]);
+                    var message = (reason && (reason.stack || reason.message)) || String(reason);
+                    send('error', ['Unhandled promise rejection: ' + message]);
                 });
 
-                // REPL: execute commands sent from parent in this sandbox context
                 window.addEventListener('message', function(ev) {
                     if (ev.source !== window.parent) return;
                     if (!ev.data || ev.data.type !== 'repl' || ev.data.token !== __frameToken) return;
-                    var id = ev.data.id;
                     var code = ev.data.code;
                     var result, isError = false;
                     try {
                         try { result = (0, eval)('(' + code + ')'); }
                         catch (_) { result = (0, eval)(code); }
                     } catch (err) {
-                        result = err.message;
+                        result = (err && err.message) || String(err);
                         isError = true;
                     }
-                    var payload = { type: 'repl-result', id: id, isError: isError, token: __frameToken };
-                    if (isError) {
-                        payload.value = result;
-                    } else if (result === undefined) {
-                        payload.kind = 'undefined';
-                    } else {
-                        payload.kind = 'rich';
-                        payload.value = serializeArg(result);
-                    }
-                    window.parent.postMessage(payload, '*');
+                    window.parent.postMessage({
+                        type: 'repl-result',
+                        id: ev.data.id,
+                        isError: isError,
+                        value: serializeArg(result),
+                        token: __frameToken
+                    }, '*');
                 });
             })();`;
+  }
 
-    // Show build errors inline in the preview
-    const escapeHTML = (value) =>
-      String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+  static escapeHTML(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return value.replace(/[&<>"']/g, (char) => entities[char]);
+  }
 
-    const errorBanner =
-      pipelineErrors.length > 0
-        ? pipelineErrors
-            .map(
-              (e) =>
-                `<div role="alert" style="background:#ffe6e6;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;font-family:monospace;">
-            <strong>Build error in ${escapeHTML(e.path)}:</strong><br>${escapeHTML(e.message)}
+  /** Build the preview document from the payload BuildPipeline.process returns. */
+  buildCompleteDocument({ html, css, js, importMap, errors, remoteModules }) {
+    const errorBanner = errors
+      .map(
+        ({ path, message }) =>
+          `<div role="alert" style="background:#ffe6e6;border:1px solid #ff6b6b;padding:10px;margin:8px;border-radius:4px;font-family:monospace;">
+            <strong>Build error in ${HTMLRenderer.escapeHTML(path)}:</strong><br>${HTMLRenderer.escapeHTML(message)}
           </div>`,
-            )
-            .join('')
-        : '';
+      )
+      .join('');
 
     const importMapTag = importMap
       ? `<script type="importmap">\n${JSON.stringify(importMap, null, 2)}\n</script>`
       : '';
 
     // Use type="module" so ES imports inside user JS work
-    const userScriptTag =
-      jsContent || this.customScripts.length
-        ? `<script type="module">
-${this.customScripts.join('\n')}
-${jsContent}
-</script>`
-        : '';
-
-    // Helpers injected into the iframe global scope before user code runs.
-    // Keep this list minimal — these are the only helpers user code may call.
-    const helperBootstrap = `
-            (function() {
-                window.$ = function(selector) { return document.querySelector(selector); };
-                window.$$ = function(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
-                window.help = function() {
-                    console.log('JS Console helpers:\\n  $(sel)  — querySelector\\n  $$(sel) — querySelectorAll (array)\\n  console.* — log / table / group / time / count / assert / dir / clear');
-                };
-            })();`;
+    const userScriptTag = js ? `<script type="module">\n${js}\n</script>` : '';
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -449,204 +339,35 @@ ${jsContent}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Preview</title>
     ${importMapTag}
-    <style>${allStyles}</style>
-    <script>${consoleProxy}</script>
-    <script>${helperBootstrap}</script>
-    <script>${HTMLRenderer.errorReporter(payload?.remoteModules)}</script>
+    <style>
+            *, *::before, *::after { box-sizing: border-box; }
+            ${css}
+    </style>
+    <script>${HTMLRenderer.consoleBridge(this.frameToken)}</script>
+    <script>${HTMLRenderer.HELPERS}</script>
+    <script>${HTMLRenderer.errorReporter(remoteModules)}</script>
 </head>
 <body>
     ${errorBanner}
-    ${htmlContent || (errorBanner ? '' : '<p><em>No HTML content. Switch to index.html and add some markup.</em></p>')}
+    ${html || (errorBanner ? '' : '<p><em>No HTML content. Switch to index.html and add some markup.</em></p>')}
     ${userScriptTag}
 </body>
 </html>`;
   }
 
-  updateFrame(payload = null) {
-    this.frameToken = this._createFrameToken();
-    const completeDocument = this.buildCompleteDocument(payload, this.frameToken);
+  updateFrame(payload) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    this.frameToken = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-    if (completeDocument !== this.lastRenderedContent) {
-      const dataUrl =
-        'data:text/html;charset=utf-8,' + encodeURIComponent(completeDocument);
-      requestAnimationFrame(() => {
-        this.renderFrame.src = dataUrl;
-        this.lastRenderedContent = completeDocument;
-      });
-    }
-  }
-
-  _createFrameToken() {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  }
-
-  setHTML(html) {
-    this.htmlContent = html;
-    this.updateFrame();
-  }
-
-  addHTML(html) {
-    this.htmlContent += html;
-    this.updateFrame();
-  }
-
-  setCSS(css) {
-    this.cssContent = css;
-    this.updateFrame();
-  }
-
-  addCSS(css) {
-    this.cssContent += '\n' + css;
-    this.updateFrame();
-  }
-
-  setJS(js) {
-    this.jsContent = js;
-    this.updateFrame();
-  }
-
-  addJS(js) {
-    this.jsContent += '\n' + js;
-    this.updateFrame();
-  }
-
-  // Legacy methods for backward compatibility
-  renderHTML(html) {
-    this.setHTML(html);
-  }
-
-  applyCSS(css) {
-    this.setCSS(css);
+    const page = this.buildCompleteDocument(payload);
+    requestAnimationFrame(() => {
+      this.renderFrame.src = `data:text/html;charset=utf-8,${encodeURIComponent(page)}`;
+    });
   }
 
   clear() {
-    // Clear all content silently
-    this.htmlContent = '';
-    this.cssContent = '';
-    this.jsContent = '';
-    this.customStyles = [];
-    this.customScripts = [];
-    this.lastRenderedContent = ''; // Reset tracked content
-    this.updateFrame();
-  }
-
-  // Methods to add persistent styles/scripts that persist across language switches
-  addPersistentStyle(css) {
-    this.customStyles.push(css);
-    this.updateFrame();
-  }
-
-  addPersistentScript(js) {
-    this.customScripts.push(js);
-    this.updateFrame();
-  }
-
-  // Helper methods for common HTML operations
-  createElement(tag, content = '', attributes = {}) {
-    let html = `<${tag}`;
-
-    // Add attributes
-    for (const [key, value] of Object.entries(attributes)) {
-      html += ` ${key}="${value}"`;
-    }
-
-    html += `>${content}</${tag}>`;
-    return html;
-  }
-
-  createTable(data, headers = null) {
-    let html =
-      '<table border="1" style="border-collapse: collapse; width: 100%;">';
-
-    // Add headers if provided
-    if (headers) {
-      html += '<thead><tr>';
-      headers.forEach((header) => {
-        html += `<th scope="col" style="padding: 8px; background-color: #f5f5f5;">${header}</th>`;
-      });
-      html += '</tr></thead>';
-    }
-
-    // Add data rows
-    html += '<tbody>';
-    data.forEach((row) => {
-      html += '<tr>';
-      if (Array.isArray(row)) {
-        row.forEach((cell) => {
-          html += `<td style="padding: 8px; border: 1px solid #ddd;">${cell}</td>`;
-        });
-      } else if (typeof row === 'object') {
-        Object.values(row).forEach((cell) => {
-          html += `<td style="padding: 8px; border: 1px solid #ddd;">${cell}</td>`;
-        });
-      }
-      html += '</tr>';
-    });
-    html += '</tbody></table>';
-
-    return html;
-  }
-
-  createList(items, ordered = false) {
-    const tag = ordered ? 'ol' : 'ul';
-    let html = `<${tag}>`;
-
-    items.forEach((item) => {
-      html += `<li>${item}</li>`;
-    });
-
-    html += `</${tag}>`;
-    return html;
-  }
-
-  // Method to handle special render commands from console
-  handleRenderCommand(command, data) {
-    switch (command) {
-      case 'html':
-        this.setHTML(data);
-        break;
-      case 'text':
-        this.setHTML(`<p>${data}</p>`);
-        break;
-      case 'table':
-        if (Array.isArray(data)) {
-          const tableHTML = this.createTable(data);
-          this.setHTML(tableHTML);
-        }
-        break;
-      case 'list':
-        if (Array.isArray(data)) {
-          const listHTML = this.createList(data);
-          this.setHTML(listHTML);
-        }
-        break;
-      case 'clear':
-        this.clear();
-        break;
-      default:
-        console.warn('Unknown render command:', command);
-    }
+    this.updateFrame(HTMLRenderer.EMPTY_PAYLOAD);
   }
 }
 
-// Global instance
 window.htmlRenderer = new HTMLRenderer();
-
-// Add render function to global context for console use
-window.render = {
-  html: (html) => window.htmlRenderer.setHTML(html),
-  text: (text) => window.htmlRenderer.setHTML(`<p>${text}</p>`),
-  table: (data, headers) => {
-    const tableHTML = window.htmlRenderer.createTable(data, headers);
-    window.htmlRenderer.setHTML(tableHTML);
-  },
-  list: (items, ordered = false) => {
-    const listHTML = window.htmlRenderer.createList(items, ordered);
-    window.htmlRenderer.setHTML(listHTML);
-  },
-  clear: () => window.htmlRenderer.clear(),
-  css: (css) => window.htmlRenderer.setCSS(css),
-  js: (js) => window.htmlRenderer.setJS(js),
-};

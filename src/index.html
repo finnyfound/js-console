@@ -577,7 +577,6 @@
 
         <footer class="status-bar" aria-label="Editor Status">
           <span id="status-text" aria-live="polite">Ready</span>
-          <span id="execution-time" aria-atomic="true"></span>
           <span id="template-name"></span>
         </footer>
       </main>
@@ -1031,7 +1030,7 @@
     </div>
 
     <!-- CDN libraries loaded BEFORE Monaco loader so their UMD wrappers
-         set globals (Babel, prettier, Split, JSZip) instead of registering
+         set globals (Babel, prettier, JSZip) instead of registering
          as AMD modules via Monaco's define/define.amd -->
     <!-- Prettier Standalone -->
     <script src="https://unpkg.com/prettier@3.5.3/standalone.js"></script>
@@ -1040,8 +1039,6 @@
     <script src="https://unpkg.com/prettier@3.5.3/plugins/html.js"></script>
     <!-- Babel Standalone (JSX / TypeScript transpilation) -->
     <script src="https://unpkg.com/@babel/standalone@7.26.9/babel.min.js"></script>
-    <!-- Split.js -->
-    <script src="https://unpkg.com/split.js@1.6.5/dist/split.min.js"></script>
     <!-- JSZip for project download -->
     <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
     <!-- Monaco Editor Scripts (AMD loader — must come after UMD libraries) -->
@@ -1083,11 +1080,6 @@
             icon.textContent = fallbackText[iconName] || '*';
           });
         }
-
-        // Also listen for app initialization to update theme icon
-        document.addEventListener('appInitialized', function () {
-          // icons already initialized above, no need to re-scan
-        });
       });
     </script>
 

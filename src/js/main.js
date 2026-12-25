@@ -1,5 +1,4 @@
-// Main entry point for the application
-// Import all modules in the correct order
+// app.js uses the globals the other modules set, so it comes last.
 import './state-manager.js';
 import './console-engine.js';
 import './autocomplete.js';

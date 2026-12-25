@@ -9,19 +9,18 @@ An interactive JavaScript console with multi-language support, live preview, and
 
 ## Features
 
-- **🎯 Multi-Language Support**: JavaScript, HTML, and CSS with file-like tabs (main.js, index.html, style.css)
+- **🎯 Multi-Language Support**: JavaScript, TypeScript, HTML and CSS, plus React, Preact, Vue, Svelte, Solid and Lit starter templates
 - **📝 Monaco Editor**: Professional code editor with syntax highlighting, IntelliSense, and autocomplete
-- **⚡ Live Execution**: Real-time code execution with auto-run capabilities
+- **⚡ Live Execution**: Code runs as you type
 - **🖼️ HTML Renderer**: Live preview for HTML/CSS output with iframe sandboxing
 - **🎨 Modern UI**: Clean interface with Lucide icons and Urbanist font
 - **🌙 Theme Support**: Light and dark themes with persistent settings
-- **⚙️ Auto-Run**: Optional automatic code execution on changes
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js (version 16 or higher)
+- Node.js (version 22.13 or higher)
 - npm or yarn
 
 ### Installation
@@ -56,50 +55,32 @@ npm run preview   # Preview production build
 
 ## Usage
 
-### Code Editor Tabs
+### Files
 
-- **main.js**: JavaScript code execution
-- **index.html**: HTML markup with live preview
-- **style.css**: CSS styling for HTML content
+A project can have several files and folders. Add, rename and delete them in the sidebar, or press Ctrl+P to open one by name.
 
 ### Controls
 
-- **Play Button**: Execute code manually (Ctrl+Enter)
-- **Auto-Run Toggle**: Enable/disable automatic execution
-- **Clear Button**: Clear console output
+- **Ctrl+Enter**: Run the code now
+- **Ctrl+S**: Save and run
 - **Format Button**: Auto-format code
-- **Theme Toggle**: Switch between light/dark themes
+- **Loop Protection Button**: Stop endless loops before they freeze the page
+- **Theme Button**: Choose a light or dark color theme
+- **Trash Button**: Clear the console or the output
 
 ### Console Features
 
+- **Live expressions**: Commands run inside the preview, so they can use its page
 - **Command History**: Navigate through previous commands with arrow keys
-- **Autocomplete**: IntelliSense-powered suggestions as you type
-- **Variable Tracking**: Automatic detection of declared variables and functions
-
-### HTML Rendering
-
-- Use the `render` object to output content to the preview tab:
-  ```javascript
-  render.html('<h1>Hello World</h1>');
-  render.text('Plain text output');
-  render.table([
-    ['Name', 'Age'],
-    ['John', 25],
-    ['Jane', 30],
-  ]);
-  render.list(['Item 1', 'Item 2', 'Item 3']);
-  render.clear(); // Clear the preview
-  ```
+- **Autocomplete**: Suggestions for JavaScript keywords, methods and globals
 
 ### Built-in Functions
 
-- `help()` - Show available commands and features
-- `clear()` - Clear console output
-- `vars()` - Show all declared variables
-- `funcs()` - Show all declared functions
-- `history()` - Show command history
-- `$()` - jQuery-like element selector
-- `$$()` - Select all matching elements
+Your code and the console can use these:
+
+- `help()` - Show the available helpers
+- `$(selector)` - The first matching element
+- `$$(selector)` - An array of all matching elements
 
 ## Technology Stack
 
@@ -120,12 +101,17 @@ src/
 ├── css/
 │   └── styles.css         # Modern CSS with theme support
 └── js/
-    ├── main.js            # Application entry point
-    ├── app.js             # Core application logic and UI
-    ├── state-manager.js   # State management and persistence
-    ├── console-engine.js  # JavaScript execution engine
-    ├── html-renderer.js   # HTML/CSS rendering system
-    └── autocomplete.js    # IntelliSense and autocomplete
+    ├── main.js                # Application entry point
+    ├── app.js                 # Core application logic and UI
+    ├── state-manager.js       # State management and persistence
+    ├── console-engine.js      # Console panel
+    ├── autocomplete.js        # Console input suggestions
+    ├── build-pipeline.js      # Compiles project files for the preview
+    ├── html-renderer.js       # Sandboxed preview
+    ├── template-detection.js  # Matches a project to its starter template
+    ├── templates.js           # Starter templates
+    ├── palettes.js            # Color themes
+    └── framework-types.js     # Editor typings for the templates' packages
 ```
 
 ### Build System
@@ -139,7 +125,6 @@ src/
 - **Security**: XSS prevention, iframe sandboxing, safe eval context
 - **Performance**: Code splitting, tree shaking, optimized bundling
 - **Accessibility**: ARIA labels, keyboard navigation, screen reader support
-- **PWA Ready**: Optimized for mobile and offline capabilities
 
 ## Browser Compatibility
 
