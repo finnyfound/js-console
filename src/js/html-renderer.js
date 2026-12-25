@@ -365,6 +365,11 @@ class HTMLRenderer {
     });
   }
 
+  /** Show only these errors, for a project that could not be built at all. */
+  showErrors(errors) {
+    this.updateFrame({ ...HTMLRenderer.EMPTY_PAYLOAD, errors });
+  }
+
   clear() {
     this.updateFrame(HTMLRenderer.EMPTY_PAYLOAD);
   }

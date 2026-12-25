@@ -129,6 +129,9 @@ class JSConsoleApp {
   }
 
   async initializeApp() {
+    // Checked first, because the app saves its state while the editor loads
+    const isFirstVisit = !localStorage.getItem(StateManager.STORAGE_KEYS.appState);
+
     this.stateManager.subscribe('files', () => this.renderFileTabs());
     this.stateManager.subscribe('session.template', () => this.updateTemplateName());
 
@@ -159,7 +162,7 @@ class JSConsoleApp {
     getBrotli().catch(() => {});
 
     if (await this.loadFromURL()) return;
-    if (this.isFirstVisit()) this.showWelcomePicker();
+    if (isFirstVisit) this.showWelcomePicker();
     else this.render();
   }
 
@@ -1879,10 +1882,6 @@ class JSConsoleApp {
     const label = byId('template-name');
     label.textContent = name;
     label.title = `Starter template: ${name}`;
-  }
-
-  isFirstVisit() {
-    return !localStorage.getItem(StateManager.STORAGE_KEYS.appState);
   }
 
   showWelcomePicker() {
