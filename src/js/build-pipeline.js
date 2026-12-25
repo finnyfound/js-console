@@ -406,7 +406,7 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
     return html.replace(
       /(<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*)(['"])(.*?)\2/gi,
       (match, head, quote, url) => {
-                if (this._findFileByUrl(url, files) !== renamed) return match;
+        if (this._findFileByUrl(url, files) !== renamed) return match;
         const lead = url.match(/^(?:\.?\/)?/)[0];
         const suffix = url.match(/[?#].*$/)?.[0] || '';
         return `${head}${quote}${lead}${newPath}${suffix}${quote}`;
