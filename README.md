@@ -1,109 +1,72 @@
 # JS Formatter Console
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?logo=vercel)](https://console.jsformatter.net)
-[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-An interactive JavaScript console with multi-language support, live preview, and modern web development features. Built with Monaco Editor, Vite, and modern web standards.
+An online editor for JavaScript, TypeScript, HTML and CSS that shows the result as you type. It runs in the browser, with no backend.
+
+Try it at [console.jsformatter.net](https://console.jsformatter.net).
 
 ## Features
 
-- **🎯 Multi-Language Support**: JavaScript, TypeScript, HTML and CSS, plus React, Preact, Vue, Svelte, Solid and Lit starter templates
-- **📝 Monaco Editor**: Professional code editor with syntax highlighting, IntelliSense, and autocomplete
-- **⚡ Live Execution**: Code runs as you type
-- **🖼️ HTML Renderer**: Live preview for HTML/CSS output with iframe sandboxing
-- **🎨 Modern UI**: Clean interface with Lucide icons and Urbanist font
-- **🌙 Theme Support**: Light and dark themes with persistent settings
+- Code runs when you pause typing, or straight away with Ctrl+Enter
+- Projects can have several files and folders that import each other
+- Starter templates for React, Preact, Vue, Svelte, Solid, Lit and TypeScript
+- npm packages can be imported by name and load from [esm.sh](https://esm.sh)
+- The editor is [Monaco](https://microsoft.github.io/monaco-editor/), the one inside VS Code
+- Projects are saved in the browser, and can be shared as a link or downloaded as a ZIP
+- Loops that run too long are stopped with an error
+- Dark and light themes
 
-## Getting Started
+## Using it
 
-### Prerequisites
+Add, rename and delete files in the sidebar.
 
-- Node.js (version 22.13 or higher)
-- npm or yarn
+| Shortcut    | Action               |
+| ----------- | -------------------- |
+| Ctrl+Enter  | Run the code now     |
+| Ctrl+S      | Save and run         |
+| Shift+Alt+F | Format the open file |
+| Ctrl+P      | Open a file by name  |
 
-### Installation
+Formatting works for JavaScript, HTML and CSS files.
 
-1. Clone the repository:
+The input under the console runs JavaScript inside the preview, so it can use the page. These helpers work there and in your own code:
 
-   ```bash
-   git clone https://github.com/finnyfound/js-console.git
-   cd js-console
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-3. Start the development server:
-
-   ```bash
-   npm run dev
-   ```
-
-4. Open your browser and navigate to `http://localhost:3000`
-
-### Production Build
-
-```bash
-npm run build     # Build for production
-npm run preview   # Preview production build
-```
-
-## Usage
-
-### Files
-
-A project can have several files and folders. Add, rename and delete them in the sidebar, or press Ctrl+P to open one by name.
-
-### Controls
-
-- **Ctrl+Enter**: Run the code now
-- **Ctrl+S**: Save and run
-- **Format Button**: Auto-format code
-- **Loop Protection Button**: Stop endless loops before they freeze the page
-- **Theme Button**: Choose a light or dark color theme
-- **Trash Button**: Clear the console or the output
-
-### Console Features
-
-- **Live expressions**: Commands run inside the preview, so they can use its page
-- **Command History**: Navigate through previous commands with arrow keys
-- **Autocomplete**: Suggestions for JavaScript keywords, methods and globals
-
-### Built-in Functions
-
-Your code and the console can use these:
-
-- `help()` - Show the available helpers
-- `$(selector)` - The first matching element
-- `$$(selector)` - An array of all matching elements
-
-## Technology Stack
-
-- **Frontend**: Vanilla JavaScript (ES Modules), HTML5, CSS3
-- **Editor**: Monaco Editor (VS Code editor)
-- **Build Tool**: Vite with Terser minification
-- **Icons**: Lucide Icons
-- **Fonts**: Urbanist (Google Fonts)
-- **Deployment**: Vercel-optimized
+- `$(selector)`: the first matching element
+- `$$(selector)`: an array of all matching elements
+- `help()`: lists the helpers
 
 ## Development
 
-### Project Structure
+You need Node.js 22.13 or newer.
+
+```bash
+git clone https://github.com/finnyfound/js-console.git
+cd js-console
+npm install
+npm run dev       # http://localhost:3000
+```
+
+Other commands:
+
+```bash
+npm run lint      # ESLint
+npm test          # Unit tests
+npm run build     # Production build in dist/
+npm run preview   # Serve the production build
+```
+
+The app is plain JavaScript, built with Vite:
 
 ```
 src/
-├── index.html              # Main HTML file with enhanced metadata
-├── css/
-│   └── styles.css         # Modern CSS with theme support
+├── index.html
+├── css/styles.css
+├── public/                    # Icons, manifest, robots.txt and sitemap.xml
 └── js/
-    ├── main.js                # Application entry point
-    ├── app.js                 # Core application logic and UI
-    ├── state-manager.js       # State management and persistence
+    ├── main.js                # Entry point
+    ├── app.js                 # User interface
+    ├── state-manager.js       # Saves and loads the project
     ├── console-engine.js      # Console panel
     ├── autocomplete.js        # Console input suggestions
     ├── build-pipeline.js      # Compiles project files for the preview
@@ -114,44 +77,12 @@ src/
     └── framework-types.js     # Editor typings for the templates' packages
 ```
 
-### Build System
-
-- **Development**: `npm run dev` - Vite dev server with hot reload
-- **Production**: `npm run build` - Optimized build with minification
-- **Preview**: `npm run preview` - Preview production build locally
-
-### Key Features Implementation
-
-- **Security**: XSS prevention, iframe sandboxing, safe eval context
-- **Performance**: Code splitting, tree shaking, optimized bundling
-- **Accessibility**: ARIA labels, keyboard navigation, screen reader support
-
-## Browser Compatibility
-
-| Browser         | Support              |
-| --------------- | -------------------- |
-| Chrome/Edge 88+ | ✅ Full support      |
-| Firefox 85+     | ✅ Full support      |
-| Safari 14+      | ✅ Full support      |
-| Mobile browsers | ✅ Responsive design |
+Merging into `main` deploys to Vercel. `vercel.json` holds the caching and security headers.
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature-name`
-3. Make your changes and test thoroughly
-4. Commit with clear messages: `git commit -m "Add feature"`
-5. Push to your fork: `git push origin feature-name`
-6. Submit a pull request
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT License - see LICENSE file for details
-
-## Author
-
-**Finny Kochummen** - [GitHub](https://github.com/finnyfound)
-
----
-
-**Live Demo**: [https://console.jsformatter.net](https://console.jsformatter.net)
+[MIT](LICENSE), by [Finny Kochummen](https://github.com/finnyfound).

@@ -1,6 +1,6 @@
 # Contributing to JS Formatter Console
 
-Thank you for your interest in contributing! This guide will help you get started.
+Bug reports, feature requests and pull requests are all welcome.
 
 ## How to Contribute
 
@@ -60,21 +60,7 @@ npm run build     # Production build
 npm run preview   # Preview production build
 ```
 
-### Project Structure
-
-```
-src/
-├── index.html           # Main HTML file
-├── css/
-│   └── styles.css       # Styles with theme support
-└── js/
-    ├── main.js          # Application entry point
-    ├── app.js           # Core application logic
-    ├── state-manager.js # State management
-    ├── console-engine.js# JavaScript execution engine
-    ├── html-renderer.js # HTML/CSS rendering
-    └── autocomplete.js  # IntelliSense and autocomplete
-```
+The [README](README.md#development) lists what each source file does.
 
 ## Code Guidelines
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import * as Babel from '@babel/standalone';
 
 globalThis.window = {};
 await import('../src/js/build-pipeline.js');
@@ -415,18 +417,131 @@ test('lists the modules the preview loads over the network', () => {
   ]);
 });
 
-test('stops endless loops, and only while loop protection is on', async () => {
+// Runs a test with the regex loop checks and with the ones Babel adds.
+function testLoops(name, run) {
+  for (const [variant, babel] of [['without Babel', undefined], ['with Babel', Babel]]) {
+    test(`${name} (${variant})`, async (t) => {
+      globalThis.Babel = babel;
+      t.after(() => {
+        delete globalThis.Babel;
+      });
+      await run(t, (main) => runModule({ 'main.js': main }, { loopProtection: true }));
+    });
+  }
+}
+
+/** Replace the clock with one that moves on by `step` ms every time it is read. */
+function fakeClock(t, step) {
+  const clock = { now: 1e12 };
+  t.mock.method(Date, 'now', () => (clock.now += step));
+  return clock;
+}
+
+testLoops('stops an endless loop within a few seconds', async (t, run) => {
+  const start = performance.now();
+  await assert.rejects(run('while(true){}'), {
+    name: 'RangeError',
+    message: /Potential infinite loop.*3 seconds/,
+  });
+  assert.ok(performance.now() - start < 6000);
+});
+
+testLoops('stops every kind of endless loop', async (t, run) => {
+  fakeClock(t, 5);
   for (const loop of [
     'while (true) { n++; }',
     'for (;;) { n++; }',
     'do { n++; } while (true)',
     'for (const x of endless()) { n = x; }',
+    'while (true) { for (let i = 0; i < 3; i++) { n++; } }',
+    'while (true) { await null; }',
+    'while (true) { try { for (let i = 0; i < 15; i++) { n++; } } catch {} }',
   ]) {
-    const main = `let n = 0;\nfunction* endless() { let i = 0; while (true) { yield i++; } }\n${loop}`;
-    await assert.rejects(runModule({ 'main.js': main }, { loopProtection: true }), RangeError);
+    await assert.rejects(
+      run(`let n = 0;\nfunction* endless() { let i = 0; while (true) { yield i++; } }\n${loop}`),
+      RangeError,
+      loop,
+    );
   }
+});
 
-  const long = { 'main.js': 'let n = 0;\nfor (let i = 0; i < 2000; i++) { n++; }\nglobalThis.result = n;' };
-  assert.equal(await runModule(long), 2000);
-  await assert.rejects(runModule(long, { loopProtection: true }), RangeError);
+testLoops('lets long and nested loops finish', async (t, run) => {
+  assert.equal(
+    await run('let s=0; for (let i=0;i<2000;i++) { s+=i; } globalThis.result = s;'),
+    1999000,
+  );
+  assert.equal(
+    await run(`let n = 0;
+for (let i = 0; i < 300; i++) {
+  for (let j = 0; j < 300; j++) {
+    let k = 0;
+    while (k < 10) { k++; n++; }
+  }
+}
+globalThis.result = n;`),
+    900000,
+  );
+});
+
+testLoops('lets loops in event handlers run long after the preview started', async (t, run) => {
+  const clock = fakeClock(t, 0);
+  const handler = await run(`let n = 0;
+for (let i = 0; i < 3; i++) { n++; }
+globalThis.result = () => {
+  for (let i = 0; i < 100; i++) { n++; }
+  return n;
+};`);
+  for (let event = 1; event <= 40; event++) {
+    clock.now += 3_600_000;
+    await delay(5);
+    assert.equal(handler(), 3 + event * 100);
+  }
+});
+
+testLoops('lets a loop that awaits run for as long as it needs', async (t, run) => {
+  const clock = fakeClock(t, 0);
+  globalThis.wait = () => {
+    clock.now += 1000;
+    return delay(5);
+  };
+  t.after(() => {
+    delete globalThis.wait;
+  });
+  assert.equal(
+    await run('let n = 0;\nfor (let i = 0; i < 40; i++) { await wait(); n++; }\nglobalThis.result = n;'),
+    40,
+  );
+});
+
+testLoops('does not count the time a dialog is open', async (t, run) => {
+  const clock = fakeClock(t, 0);
+  globalThis.alert = () => {
+    clock.now += 60_000;
+  };
+  t.after(() => {
+    delete globalThis.alert;
+  });
+  assert.equal(
+    await run('let n = 0;\nfor (let i = 0; i < 10; i++) { alert(i); n++; }\nglobalThis.result = n;'),
+    10,
+  );
+});
+
+test('adds no loop checks while loop protection is off', () => {
+  const { js } = pipeline.process(toFiles({ 'main.js': 'while (true) {}' }));
+  assert.equal(js, 'while (true) {}');
+});
+
+test('guards loops without braces when Babel is loaded', async (t) => {
+  globalThis.Babel = Babel;
+  t.after(() => {
+    delete globalThis.Babel;
+  });
+  const run = (main) => runModule({ 'main.js': main }, { loopProtection: true });
+  assert.equal(
+    await run('let s=0; for (let i=0;i<2000;i++) s+=i; globalThis.result = s;'),
+    1999000,
+  );
+  fakeClock(t, 5);
+  await assert.rejects(run('while (true);'), RangeError);
 });

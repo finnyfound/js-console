@@ -18,7 +18,7 @@ class HTMLRenderer {
                 window.$ = function(selector) { return document.querySelector(selector); };
                 window.$$ = function(selector) { return Array.from(document.querySelectorAll(selector)); };
                 window.help = function() {
-                    console.log('JS Console helpers:\\n  $(sel)  — querySelector\\n  $$(sel) — querySelectorAll (array)\\n  console.* — log / table / group / time / count / assert / dir / clear');
+                    console.log('Helpers for your code and this console:\\n  $(selector)   the first matching element\\n  $$(selector)  an array of all matching elements\\n  console       log, table, group, time, count, assert, dir, clear');
                 };
             })();`;
 

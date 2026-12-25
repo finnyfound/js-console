@@ -7,14 +7,10 @@
     <meta name="robots" content="index, follow" />
     <meta
       name="description"
-      content="Free online JavaScript console with real-time code execution, HTML/CSS rendering, and advanced debugging features. Part of the JSFormatter suite of developer tools."
+      content="Write JavaScript, TypeScript, HTML and CSS in your browser and see the result as you type. Free, with no account. Includes React, Vue and Svelte templates."
     />
     <meta name="author" content="Finny Kochummen" />
     <meta name="application-name" content="JS Formatter Console" />
-    <meta
-      name="keywords"
-      content="JS Formatter Console, JavaScript console, online code editor, HTML CSS editor, JavaScript playground, code formatter, web development tools, JS debugger"
-    />
     <meta name="theme-color" content="#67e8f9" />
     <meta
       property="og:title"
@@ -22,150 +18,76 @@
     />
     <meta
       property="og:description"
-      content="Free online JavaScript console with real-time code execution, HTML/CSS rendering, and advanced debugging features. Part of the JSFormatter suite of developer tools."
+      content="Write JavaScript, TypeScript, HTML and CSS in your browser and see the result as you type. Free, with no account. Includes React, Vue and Svelte templates."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://console.jsformatter.net" />
-    <meta
-      property="og:site_name"
-      content="JS Formatter Console - Online JavaScript, HTML & CSS Editor"
-    />
+    <meta property="og:url" content="https://console.jsformatter.net/" />
+    <meta property="og:site_name" content="JS Formatter Console" />
     <meta property="og:locale" content="en_US" />
     <meta
       property="og:image"
-      content="https://console.jsformatter.net/favicon.png"
+      content="https://console.jsformatter.net/social-preview.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The editor with canvas code on the left and the colored circles it draws on the right"
     />
 
-    <!-- Twitter Card Meta Tags -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta
-      name="twitter:title"
-      content="JS Formatter Console - Online JavaScript, HTML & CSS Editor"
-    />
-    <meta
-      name="twitter:description"
-      content="Free online JavaScript console with real-time code execution, HTML/CSS rendering, and advanced debugging features. Part of the JSFormatter suite of developer tools."
-    />
-    <meta
-      name="twitter:image"
-      content="https://console.jsformatter.net/favicon.png"
-    />
 
     <meta
       name="google-site-verification"
       content="fCCdJBowsGDpT75rvmBfvE7D6pze1QFDps5hgNSkKl8"
     />
-    <link rel="canonical" href="https://console.jsformatter.net" />
+    <link rel="canonical" href="https://console.jsformatter.net/" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
     <link rel="manifest" href="manifest.json" />
 
-    <!-- Structured Data -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "JS Formatter Console",
-        "url": "https://console.jsformatter.net",
-        "description": "Free online JavaScript console with real-time code execution, HTML/CSS rendering, and advanced debugging features.",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Any",
-        "browserRequirements": "Requires JavaScript",
-        "inLanguage": "en",
-        "featureList": [
-          "Real-time JavaScript execution",
-          "HTML and CSS live rendering",
-          "Monaco Editor with syntax highlighting",
-          "Infinite loop protection",
-          "Auto-save to local storage",
-          "Dark and light theme",
-          "Code formatting",
-          "Console output with error reporting"
-        ],
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        },
-        "author": {
-          "@type": "Person",
-          "name": "Finny Kochummen",
-          "url": "https://github.com/finnyfound"
-        },
-        "isPartOf": {
-          "@type": "WebSite",
-          "name": "JSFormatter",
-          "url": "https://jsformatter.net"
-        },
-        "license": "https://opensource.org/licenses/MIT",
-        "codeRepository": "https://github.com/finnyfound/js-console"
-      }
-    </script>
-
-    <!-- WebSite Schema for sitelinks and AI discoverability -->
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "JS Formatter Console",
-        "url": "https://console.jsformatter.net",
-        "description": "Free online JavaScript, HTML and CSS code editor and console.",
-        "inLanguage": "en",
-        "publisher": {
-          "@type": "Person",
-          "name": "Finny Kochummen",
-          "url": "https://github.com/finnyfound"
-        }
-      }
-    </script>
-
-    <!-- FAQPage Structured Data for Rich Results -->
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
+        "@graph": [
           {
-            "@type": "Question",
-            "name": "How do I run JavaScript online?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Type or paste your JavaScript into the editor and press Ctrl+Enter (or Cmd+Enter on Mac). Your code executes instantly and the output appears in the Console panel."
-            }
+            "@type": "WebSite",
+            "name": "JS Formatter Console",
+            "url": "https://console.jsformatter.net/",
+            "inLanguage": "en"
           },
           {
-            "@type": "Question",
-            "name": "Does it support HTML and CSS?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Click the HTML or CSS tab at the top to switch modes. Then click the Output tab to see your rendered page. All three languages work together and are rendered live."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Is my code saved between sessions?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Your code is automatically saved to your browser's local storage after every change. Close the tab, come back later — your last code will still be there."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "What is the difference between the Console and Output tabs?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Console shows the results of JavaScript execution — console.log output, errors, and return values. Output renders your HTML and CSS as a live web page inside a sandboxed frame."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Is it free to use?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes, completely free with no sign-up or account required. Just open the page and start coding."
-            }
+            "@type": "WebApplication",
+            "name": "JS Formatter Console",
+            "url": "https://console.jsformatter.net/",
+            "description": "Write JavaScript, TypeScript, HTML and CSS in your browser and see the result as you type. Free, with no account. Includes React, Vue and Svelte templates.",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript",
+            "inLanguage": "en",
+            "featureList": [
+              "Runs JavaScript and TypeScript as you type",
+              "HTML and CSS preview",
+              "React, Preact, Vue, Svelte, Solid and Lit templates",
+              "npm packages imported by name",
+              "Projects with several files and folders",
+              "Share links and ZIP download",
+              "Dark and light themes"
+            ],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "author": {
+              "@type": "Person",
+              "name": "Finny Kochummen",
+              "url": "https://github.com/finnyfound"
+            },
+            "license": "https://opensource.org/licenses/MIT",
+            "sameAs": "https://github.com/finnyfound/js-console"
           }
         ]
       }
@@ -177,7 +99,6 @@
       href="https://fonts.googleapis.com/css2?family=Urbanist:ital,wght@0,100..900;1,100..900&display=swap"
       rel="stylesheet"
     />
-    <!-- Coding Fonts - Optimized for performance -->
     <link
       href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:ital,wght@0,400;0,500;0,700;1,400&display=swap"
       rel="stylesheet"
@@ -195,11 +116,11 @@
       <div class="drag-overlay-inner">Drop files to import into project</div>
     </div>
 
-    <!-- Welcome Picker — shown on first visit -->
+    <!-- Welcome Picker (first visit) -->
     <div id="welcome-picker" class="welcome-picker" hidden>
       <div class="welcome-picker-content">
         <div class="welcome-picker-header">
-          <h1><span class="brand-mark">JSF</span> Console</h1>
+          <h2><span class="brand-mark">JSF</span> Console</h2>
           <p class="welcome-picker-subtitle">What do you want to build?</p>
         </div>
         <div id="welcome-picker-grid" class="welcome-picker-grid"></div>
@@ -551,7 +472,7 @@
                     id="console-repl-input"
                     class="console-repl-input"
                     type="text"
-                    placeholder="Type expression and press Enter…"
+                    placeholder="Type JavaScript and press Enter"
                     spellcheck="false"
                     autocomplete="off"
                   />
@@ -568,7 +489,7 @@
                   class="render-frame"
                   sandbox="allow-scripts allow-modals"
                   referrerpolicy="no-referrer"
-                  title="HTML and CSS Output Render"
+                  title="Output"
                 ></iframe>
               </div>
             </div>
@@ -601,77 +522,72 @@
       >
         <div class="section-container">
           <h2 id="features-heading" class="section-title">
-            Everything you need to write JavaScript online
+            Write and run JavaScript in your browser
           </h2>
           <p class="section-subtitle">
-            A full-featured code playground that runs right in your browser — no
-            install needed.
+            Add HTML and CSS to build a whole page. There's nothing to install.
           </p>
           <div class="features-grid">
             <div class="feature-card">
               <div class="feature-icon feature-icon--teal">
                 <i data-lucide="zap"></i>
               </div>
-              <h3>Run JavaScript Instantly</h3>
+              <h3>Code runs as you type</h3>
               <p>
-                Type or paste code and execute it with a click. Results appear
-                immediately in the Console panel, including logs, errors, and
-                return values.
+                The preview updates when you pause typing, or straight away with
+                Ctrl+Enter. Logs and errors show up in the Console tab.
               </p>
             </div>
             <div class="feature-card">
               <div class="feature-icon feature-icon--indigo">
-                <i data-lucide="monitor"></i>
+                <i data-lucide="files"></i>
               </div>
-              <h3>Render HTML &amp; CSS Live</h3>
+              <h3>Projects with several files</h3>
               <p>
-                Switch to HTML or CSS mode and preview your full web page
-                rendered in the Output tab. Great for quickly prototyping
-                layouts and styles.
+                Add HTML, CSS and JavaScript files, sort them into folders and
+                import one from another. The Output tab shows the page they
+                make.
               </p>
             </div>
             <div class="feature-card">
               <div class="feature-icon feature-icon--emerald">
-                <i data-lucide="code"></i>
+                <i data-lucide="package"></i>
               </div>
-              <h3>Monaco Editor — VS Code Quality</h3>
+              <h3>Frameworks and npm packages</h3>
               <p>
-                Write code with the same editor that powers VS Code. Syntax
-                highlighting, IntelliSense, bracket matching, and more — all in
-                the browser.
+                Start from a React, Preact, Vue, Svelte, Solid, Lit or
+                TypeScript template. Import npm packages by name and they load
+                from esm.sh.
               </p>
             </div>
             <div class="feature-card">
               <div class="feature-icon feature-icon--slate">
-                <i data-lucide="shield"></i>
+                <i data-lucide="code"></i>
               </div>
-              <h3>Loop Protection Built-in</h3>
+              <h3>The editor from VS Code</h3>
               <p>
-                Infinite loop detection automatically stops runaway code before
-                it freezes your browser. Safe to experiment freely without any
-                risk.
+                The editor is Monaco, the one inside VS Code, with the same
+                completions, bracket matching and multiple cursors.
               </p>
             </div>
             <div class="feature-card">
               <div class="feature-icon feature-icon--purple">
-                <i data-lucide="save"></i>
+                <i data-lucide="shield"></i>
               </div>
-              <h3>Auto-saves Your Work</h3>
+              <h3>Runaway loops get stopped</h3>
               <p>
-                Your code is preserved in your browser between sessions. Close
-                the tab and come back later — everything is still there waiting
-                for you.
+                A loop that goes on too long ends with an error instead of
+                hanging the page. The shield button turns this off.
               </p>
             </div>
             <div class="feature-card">
               <div class="feature-icon feature-icon--rose">
-                <i data-lucide="moon"></i>
+                <i data-lucide="save"></i>
               </div>
-              <h3>Dark &amp; Light Theme</h3>
+              <h3>Saved in your browser</h3>
               <p>
-                Switch between themes to suit your environment. Dark mode for
-                night sessions, light mode for bright screens — one click to
-                change.
+                Your project is still there when you come back. To move it
+                somewhere else, download a ZIP or copy a share link.
               </p>
             </div>
           </div>
@@ -685,38 +601,36 @@
         aria-labelledby="use-cases-heading"
       >
         <div class="section-container">
-          <h2 id="use-cases-heading" class="section-title">Who is it for?</h2>
+          <h2 id="use-cases-heading" class="section-title">What it's good for</h2>
           <div class="use-cases-grid">
             <div class="use-case-card">
               <div class="use-case-icon use-case-icon--indigo">
                 <i data-lucide="graduation-cap"></i>
               </div>
-              <h3>Students &amp; Learners</h3>
+              <h3>Learning JavaScript</h3>
               <p>
-                Learning JavaScript? Practice concepts, test examples from
-                tutorials, and see how code behaves — all without any setup or
-                installation.
+                Paste an example from a tutorial, change a line and see what
+                happens.
               </p>
             </div>
             <div class="use-case-card">
               <div class="use-case-icon use-case-icon--emerald">
                 <i data-lucide="wrench"></i>
               </div>
-              <h3>Developers Debugging</h3>
+              <h3>Tracking down a bug</h3>
               <p>
-                Quickly isolate a bug without spinning up a full project. Paste
-                the problematic snippet, run it, and find the issue in seconds.
+                Copy the part that misbehaves into an empty project and test it
+                on its own. The share link can go straight into a bug report.
               </p>
             </div>
             <div class="use-case-card">
               <div class="use-case-icon use-case-icon--teal">
                 <i data-lucide="lightbulb"></i>
               </div>
-              <h3>Rapid Prototyping</h3>
+              <h3>Trying out an idea</h3>
               <p>
-                Turn an idea into working code instantly. Test an API response,
-                validate a regex, or sketch a UI concept without any
-                boilerplate.
+                Call an API, test a regular expression or sketch a layout
+                without setting up a project first.
               </p>
             </div>
           </div>
@@ -726,7 +640,7 @@
       <!-- FAQ Section -->
       <section class="faq-section" id="faq" aria-labelledby="faq-heading">
         <div class="section-container">
-          <h2 id="faq-heading" class="section-title">Have questions?</h2>
+          <h2 id="faq-heading" class="section-title">Questions</h2>
           <div class="faq-list">
             <details class="faq-item">
               <summary class="faq-question">
@@ -734,10 +648,10 @@
               </summary>
               <div class="faq-answer">
                 <p>
-                  Type or paste your JavaScript into the editor and press
-                  <strong>Ctrl+Enter</strong> (or Cmd+Enter on Mac). Your code
-                  executes instantly and the output appears in the Console panel
-                  on the right.
+                  Type or paste your code into the editor. It runs when you
+                  pause typing, or straight away with
+                  <strong>Ctrl+Enter</strong> (Cmd+Enter on a Mac). Whatever you
+                  log appears in the Console tab.
                 </p>
               </div>
             </details>
@@ -747,11 +661,23 @@
               </summary>
               <div class="faq-answer">
                 <p>
-                  Yes. Click the <strong>HTML</strong> or
-                  <strong>CSS</strong> tab at the top to switch modes. Then open
-                  the <strong>Output</strong> tab to see your rendered page. All
-                  three languages work together and are combined and rendered
-                  live.
+                  Yes. A project can hold HTML, CSS and JavaScript files. Open
+                  one from the file list, and switch to the
+                  <strong>Output</strong> tab to see the page they make
+                  together.
+                </p>
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-question">
+                Can I use React, Vue or npm packages?
+              </summary>
+              <div class="faq-answer">
+                <p>
+                  Yes. There are starter templates for React, Preact, Vue,
+                  Svelte, Solid, Lit and TypeScript. You can also import a
+                  package by name, for example <code>import confetti from
+                  'canvas-confetti'</code>.
                 </p>
               </div>
             </details>
@@ -761,9 +687,9 @@
               </summary>
               <div class="faq-answer">
                 <p>
-                  Yes. Your code is automatically saved to your browser's local
-                  storage after every change. Close the tab, come back later —
-                  your last code will still be there.
+                  Yes, in your browser's local storage. It stays on that device,
+                  and clearing your browser data deletes it, so download a ZIP
+                  of anything you want to keep.
                 </p>
               </div>
             </details>
@@ -773,19 +699,33 @@
               </summary>
               <div class="faq-answer">
                 <p>
-                  <strong>Console</strong> shows the results of JavaScript
-                  execution — <code>console.log</code> output, errors, and
-                  return values. <strong>Output</strong> renders your HTML and
-                  CSS as a live web page inside a sandboxed frame.
+                  <strong>Console</strong> lists what your code logs, along with
+                  any errors, and lets you run a line of JavaScript against the
+                  page. <strong>Output</strong> shows the page itself.
                 </p>
               </div>
             </details>
             <details class="faq-item">
-              <summary class="faq-question">Is it free to use?</summary>
+              <summary class="faq-question">
+                How do I share my code?
+              </summary>
               <div class="faq-answer">
                 <p>
-                  Yes, completely free with no sign-up or account required. Just
-                  open the page and start coding.
+                  Press the share button to copy a link that contains the whole
+                  project. Opening the link loads the files without running
+                  them. Very large projects don't fit in a link, so send those
+                  as a ZIP.
+                </p>
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-question">
+                Is it free to use?
+              </summary>
+              <div class="faq-answer">
+                <p>
+                  Yes, and you don't need an account. The source code is on
+                  GitHub under the MIT license.
                 </p>
               </div>
             </details>
@@ -820,7 +760,7 @@
                 />
                 <path d="M9 18c-4.51 2-5-2-7-2" />
               </svg>
-              <span>Open Source on GitHub</span>
+              <span>Source code on GitHub</span>
             </a>
           </div>
           <p class="landing-footer-by">
@@ -953,7 +893,7 @@
               </tr>
               <tr>
                 <td><kbd>↑</kbd> / <kbd>↓</kbd></td>
-                <td>Navigate REPL History</td>
+                <td>Previous / next console command</td>
               </tr>
             </tbody>
           </table>
@@ -968,7 +908,7 @@
           id="quick-open-input"
           class="quick-open-input"
           type="text"
-          placeholder="Search files by name…"
+          placeholder="Search files by name"
           spellcheck="false"
           autocomplete="off"
         />
@@ -1035,6 +975,7 @@
     <!-- Prettier Standalone -->
     <script src="https://unpkg.com/prettier@3.5.3/standalone.js"></script>
     <script src="https://unpkg.com/prettier@3.5.3/plugins/babel.js"></script>
+    <script src="https://unpkg.com/prettier@3.5.3/plugins/estree.js"></script>
     <script src="https://unpkg.com/prettier@3.5.3/plugins/postcss.js"></script>
     <script src="https://unpkg.com/prettier@3.5.3/plugins/html.js"></script>
     <!-- Babel Standalone (JSX / TypeScript transpilation) -->
@@ -1083,40 +1024,11 @@
       });
     </script>
 
-    <!-- Noscript fallback -->
     <noscript>
-      <div
-        style="
-          padding: 2rem;
-          font-family: sans-serif;
-          max-width: 800px;
-          margin: 0 auto;
-        "
-      >
-        <h1>JS Formatter Console - Online JavaScript, HTML &amp; CSS Editor</h1>
-        <p>
-          A free online JavaScript console with real-time code execution,
-          HTML/CSS rendering, and advanced debugging features. Part of the
-          <a href="https://jsformatter.net">JSFormatter</a> suite of developer
-          tools.
-        </p>
-        <h2>Features</h2>
-        <ul>
-          <li>Real-time JavaScript, HTML &amp; CSS execution</li>
-          <li>Advanced loop protection with customizable limits</li>
-          <li>Syntax highlighting with Monaco Editor</li>
-          <li>Responsive design for mobile and desktop</li>
-          <li>Dark and Light theme support</li>
-          <li>Code formatting and beautification</li>
-          <li>Auto-save and state management</li>
-          <li>Command history and autocomplete</li>
-          <li>Infinite loop detection and prevention</li>
-        </ul>
-        <p>
-          JavaScript is required to use this application. Please enable
-          JavaScript in your browser.
-        </p>
-      </div>
+      <p style="padding: 2rem; font-family: sans-serif; text-align: center">
+        The editor needs JavaScript. Turn it on in your browser settings, then
+        reload the page.
+      </p>
     </noscript>
 
     <!-- Application Scripts -->

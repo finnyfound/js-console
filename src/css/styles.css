@@ -2454,7 +2454,7 @@ kbd {
 .welcome-picker-header {
   margin-bottom: 2rem;
 }
-.welcome-picker-header h1 {
+.welcome-picker-header h2 {
   font-family: var(--font-family-ui);
   font-size: 2rem;
   font-weight: 700;
