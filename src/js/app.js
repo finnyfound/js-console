@@ -4885,7 +4885,16 @@ declare function help(): void;
     });
   }
 }
-// Initialize the application when DOM is loaded
-document.addEventListener('DOMContentLoaded', () => {
+// Start the application once the DOM is ready. The legacy bundle loads
+// asynchronously and can miss DOMContentLoaded, so window load is the backup.
+function startApp() {
+  if (window.jsConsoleApp) return;
   window.jsConsoleApp = new JSConsoleApp();
-});
+}
+
+if (document.readyState === 'complete') {
+  startApp();
+} else {
+  document.addEventListener('DOMContentLoaded', startApp);
+  window.addEventListener('load', startApp);
+}
