@@ -16,14 +16,16 @@ export default defineConfig({
       mangle: true,
     },
     rollupOptions: {
+      // vercel.json lets browsers keep js/ and css/ for a year, so a file's name
+      // has to change whenever its content does.
       output: {
-        entryFileNames: 'js/[name].min.js',
-        chunkFileNames: 'js/[name].min.js',
+        entryFileNames: 'js/[name]-[hash].min.js',
+        chunkFileNames: 'js/[name]-[hash].min.js',
         assetFileNames: (assetInfo) => {
           if (assetInfo.name.endsWith('.css')) {
-            return 'css/[name].min.css';
+            return 'css/[name]-[hash].min.css';
           }
-          return 'assets/[name].[ext]';
+          return 'assets/[name]-[hash].[ext]';
         },
       },
     },
