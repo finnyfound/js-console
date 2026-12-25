@@ -1,12 +1,6 @@
-/**
- * Unified State Management System
- * Handles all application state persistence, validation, and synchronization
- */
 class StateManager {
-  // Schema version for state migration
   static STATE_VERSION = '2.2.0';
 
-  // Storage keys configuration
   static STORAGE_KEYS = {
     appState: 'js-console-app-state',
     // Raw copy of saved state that could not be loaded, kept for recovery
@@ -27,7 +21,6 @@ class StateManager {
     ]),
   };
 
-  // Default state schema
   static DEFAULT_STATE = {
     version: StateManager.STATE_VERSION,
     preferences: {
@@ -37,6 +30,8 @@ class StateManager {
       lightPalette: 'botanical',
       language: 'javascript',
       fontSize: 14,
+      tabSize: 2,
+      wordWrap: 'on',
       minimap: false,
     },
 
@@ -186,15 +181,12 @@ p {
     this.state = this.loadState();
     this.subscribers = new Map();
     this.autoSaveTimeout = null;
-    this.autoSaveDelay = 1000; // Auto-save after 1 second of inactivity
+    this.autoSaveDelay = 1000;
+    this.hasUnsavedChanges = false;
 
-    // Setup auto-save
     this.setupAutoSave();
   }
 
-  /**
-   * Load and validate state from localStorage
-   */
   loadState() {
     let storedState = null;
     try {
@@ -208,7 +200,11 @@ p {
         parsedState?.version === StateManager.STATE_VERSION
           ? parsedState
           : this.migrateState(parsedState);
-      if (this.validateState(state)) return state;
+      if (this.validateState(state)) {
+        // Preferences that were never saved get their defaults
+        const { preferences } = StateManager.DEFAULT_STATE;
+        return { ...state, preferences: { ...preferences, ...state.preferences } };
+      }
       console.error('Saved state is not valid');
     } catch (error) {
       console.error('Failed to load state:', error);
@@ -234,27 +230,15 @@ p {
     }
   }
 
-  /**
-   * Create default state structure
-   */
   createDefaultState() {
-    return JSON.parse(JSON.stringify(StateManager.DEFAULT_STATE));
+    return structuredClone(StateManager.DEFAULT_STATE);
   }
 
-  /**
-   * Validate state schema
-   */
   validateState(state) {
-    if (!state || typeof state !== 'object') return false;
     if (!state.preferences || !state.session) return false;
-    // Must have the new files array — old codeContent states are handled by migrateState
     if (!Array.isArray(state.files) || state.files.length === 0) return false;
 
-    // Validate required preference keys
-    const requiredPrefs = ['theme', 'language'];
-    for (const key of requiredPrefs) {
-      if (!(key in state.preferences)) return false;
-    }
+    if (!('theme' in state.preferences) || !('language' in state.preferences)) return false;
 
     const paths = new Set();
     for (const file of state.files) {
@@ -294,279 +278,81 @@ p {
   migrateState(oldState) {
     const newState = this.createDefaultState();
     newState.session.template = null; // unknown: the app detects it
+    Object.assign(newState.preferences, oldState.preferences);
 
-    // Preserve valid data from old state
-    try {
-      if (oldState.preferences) {
-        Object.assign(newState.preferences, oldState.preferences);
-      }
-      if (oldState.session) {
-        if (oldState.session.openFile) {
-          newState.session.openFile = oldState.session.openFile;
-        } else if (oldState.session.currentLanguage) {
-          const langToFile = {
-            javascript: 'script.js',
-            html: 'index.html',
-            css: 'style.css',
-          };
-          newState.session.openFile =
-            langToFile[oldState.session.currentLanguage] || 'script.js';
-        }
-      }
+    // The first versions had one file per language instead of a list of files
+    const pathByLanguage = {
+      javascript: 'script.js',
+      html: 'index.html',
+      css: 'style.css',
+    };
+    const { openFile, currentLanguage } = oldState.session || {};
+    newState.session.openFile =
+      openFile || pathByLanguage[currentLanguage] || 'script.js';
 
-      if (oldState.files && Array.isArray(oldState.files)) {
-        newState.files = oldState.files;
-      } else if (oldState.codeContent) {
-        const langMap = {
-          javascript: 'script.js',
-          html: 'index.html',
-          css: 'style.css',
-        };
-        newState.files = newState.files.map((f) => {
-          const oldLang = Object.keys(langMap).find(
-            (l) => langMap[l] === f.path,
-          );
-          if (oldLang && oldState.codeContent[oldLang]) {
-            return { ...f, content: oldState.codeContent[oldLang] };
-          }
-          return f;
-        });
+    if (Array.isArray(oldState.files)) {
+      newState.files = oldState.files;
+    } else {
+      for (const [language, path] of Object.entries(pathByLanguage)) {
+        const content = oldState.codeContent?.[language];
+        if (content) newState.files.find((f) => f.path === path).content = content;
       }
-    } catch (error) {
-      // Migration failed, use defaults
     }
 
     return newState;
   }
 
-  /**
-   * Save state to localStorage
-   */
-  saveState(immediate = false) {
-    // Mark state as dirty; cleared once a write actually completes
-    this._dirty = true;
+  scheduleSave() {
+    this.hasUnsavedChanges = true;
+    clearTimeout(this.autoSaveTimeout);
+    this.autoSaveTimeout = setTimeout(() => this.saveNow(), this.autoSaveDelay);
+  }
 
-    if (!immediate && this.autoSaveTimeout) {
-      clearTimeout(this.autoSaveTimeout);
-    }
-
-    const save = () => {
-      try {
-        this.state.session.lastSaved = new Date().toISOString();
-        localStorage.setItem(
-          StateManager.STORAGE_KEYS.appState,
-          JSON.stringify(this.state),
-        );
-        this._dirty = false;
-        this.notifySubscribers('state:saved', {
-          timestamp: this.state.session.lastSaved,
-        });
-      } catch (error) {
-        console.error('Failed to save state:', error);
-        this.notifySubscribers('state:error', { error: error.message });
-      }
-    };
-
-    if (immediate) {
-      save();
-    } else {
-      this.autoSaveTimeout = setTimeout(save, this.autoSaveDelay);
+  saveNow() {
+    try {
+      this.state.session.lastSaved = new Date().toISOString();
+      localStorage.setItem(
+        StateManager.STORAGE_KEYS.appState,
+        JSON.stringify(this.state),
+      );
+      this.hasUnsavedChanges = false;
+    } catch (error) {
+      console.error('Failed to save state:', error);
     }
   }
 
-  /**
-   * Setup auto-save functionality
-   */
   setupAutoSave() {
-    // Save state when page is about to unload
-    window.addEventListener('beforeunload', () => {
-      this.saveState(true);
-    });
+    window.addEventListener('beforeunload', () => this.saveNow());
 
-    // Periodic safety-net save (mainly for mobile where beforeunload is unreliable).
-    // Only writes if state has been mutated since the last successful save.
+    // Retries a save that failed, which matters most on mobile, where
+    // beforeunload is unreliable.
     setInterval(() => {
-      if (this.state.session.autoSaveEnabled && this._dirty) {
-        this.saveState(true);
+      if (this.state.session.autoSaveEnabled && this.hasUnsavedChanges) {
+        this.saveNow();
       }
-    }, 30000); // Every 30 seconds
+    }, 30000);
   }
 
-  /**
-   * Get current state or specific path
-   */
-  getState(path = null) {
-    if (!path) return this.state;
-
+  /** Read a value by its dotted path, such as `preferences.theme`. */
+  getState(path) {
     return path.split('.').reduce((obj, key) => obj?.[key], this.state);
   }
 
-  /**
-   * Update state and trigger save
-   */
-  setState(path, value, options = {}) {
-    const { immediate = false, notify = true } = options;
+  setState(path, value) {
+    const keys = path.split('.');
+    const lastKey = keys.pop();
+    const target = keys.reduce((obj, key) => obj[key], this.state);
+    target[lastKey] = value;
 
-    try {
-      // Update nested state
-      const keys = path.split('.');
-      const lastKey = keys.pop();
-      const target = keys.reduce((obj, key) => {
-        if (!obj[key]) obj[key] = {};
-        return obj[key];
-      }, this.state);
-
-      const oldValue = target[lastKey];
-      target[lastKey] = value;
-
-      // Trigger save
-      this.saveState(immediate);
-
-      // Notify subscribers
-      if (notify) {
-        this.notifySubscribers(`state:changed:${path}`, {
-          path,
-          value,
-          oldValue,
-        });
-        this.notifySubscribers('state:changed', {
-          path,
-          value,
-          oldValue,
-        });
-      }
-
-      return true;
-    } catch (error) {
-      console.error('Failed to update state:', error);
-      return false;
-    }
+    this.scheduleSave();
+    this.subscribers.get(path)?.forEach((callback) => callback());
   }
 
-  /**
-   * Update multiple state values at once
-   */
-  batchUpdate(updates, options = {}) {
-    const { immediate = false } = options;
-
-    try {
-      const changes = [];
-
-      for (const [path, value] of Object.entries(updates)) {
-        const keys = path.split('.');
-        const lastKey = keys.pop();
-        const target = keys.reduce((obj, key) => {
-          if (!obj[key]) obj[key] = {};
-          return obj[key];
-        }, this.state);
-
-        const oldValue = target[lastKey];
-        target[lastKey] = value;
-
-        changes.push({ path, value, oldValue });
-      }
-
-      // Trigger save
-      this.saveState(immediate);
-
-      // Notify subscribers
-      this.notifySubscribers('state:batch-changed', { changes });
-
-      return true;
-    } catch (error) {
-      console.error('Failed to batch update state:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Subscribe to state changes
-   */
-  subscribe(event, callback) {
-    if (!this.subscribers.has(event)) {
-      this.subscribers.set(event, new Set());
-    }
-    this.subscribers.get(event).add(callback);
-
-    // Return unsubscribe function
-    return () => {
-      const eventSubscribers = this.subscribers.get(event);
-      if (eventSubscribers) {
-        eventSubscribers.delete(callback);
-      }
-    };
-  }
-
-  /**
-   * Notify all subscribers of an event
-   */
-  notifySubscribers(event, data) {
-    const eventSubscribers = this.subscribers.get(event);
-    if (eventSubscribers) {
-      eventSubscribers.forEach((callback) => {
-        try {
-          callback(data);
-        } catch (error) {
-          console.error(`Subscriber error for ${event}:`, error);
-        }
-      });
-    }
-  }
-
-  /**
-   * Reset state to defaults
-   */
-  resetState() {
-    this.state = this.createDefaultState();
-    this.saveState(true);
-    this.notifySubscribers('state:reset', {});
-  }
-
-  /**
-   * Export state for backup
-   */
-  exportState() {
-    return JSON.stringify(this.state, null, 2);
-  }
-
-  /**
-   * Import state from backup
-   */
-  importState(stateJson) {
-    try {
-      const importedState = JSON.parse(stateJson);
-
-      if (!this.validateState(importedState)) {
-        throw new Error('Invalid state format');
-      }
-
-      this.state = importedState;
-      this.saveState(true);
-      this.notifySubscribers('state:imported', {});
-
-      return true;
-    } catch (error) {
-      console.error('Failed to import state:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Get state debugging information
-   */
-  getDebugInfo() {
-    return {
-      version: this.state.version,
-      lastSaved: this.state.session.lastSaved,
-      autoSaveEnabled: this.state.session.autoSaveEnabled,
-      stateSize: JSON.stringify(this.state).length,
-      subscriberCount: Array.from(this.subscribers.values()).reduce(
-        (total, set) => total + set.size,
-        0,
-      ),
-    };
+  /** Call back after every `setState` for exactly this path. */
+  subscribe(path, callback) {
+    const callbacks = this.subscribers.get(path) || [];
+    this.subscribers.set(path, [...callbacks, callback]);
   }
 }
 
-// Export for use in other modules
 window.StateManager = StateManager;

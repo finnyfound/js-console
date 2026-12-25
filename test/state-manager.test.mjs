@@ -65,6 +65,7 @@ test('migrates files saved by an earlier files-based version', () => {
 test('keeps a copy of saved state it cannot load', () => {
   for (const saved of [
     '{ not json',
+    'null',
     JSON.stringify(stateWith([{ path: '../x.js', language: 'javascript', content: 'mine' }])),
     JSON.stringify(stateWith([{ path: 'x.js', language: 'nope', content: 'mine' }], '2.0.0')),
   ]) {
@@ -82,4 +83,13 @@ test('leaves the template unknown for migrated projects only', () => {
   const files = [{ path: 'a.js', language: 'javascript', content: 'mine' }];
   assert.equal(load().session.template, 'blank');
   assert.equal(load(stateWith(files, '2.0.0')).session.template, null);
+});
+
+test('fills in preferences that were never saved', () => {
+  const saved = stateWith(defaults);
+  delete saved.preferences.wordWrap;
+  saved.preferences.fontSize = 18;
+  const { preferences } = load(saved);
+  assert.equal(preferences.wordWrap, 'on');
+  assert.equal(preferences.fontSize, 18);
 });

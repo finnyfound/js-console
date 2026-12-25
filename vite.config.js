@@ -2,12 +2,12 @@ import { defineConfig } from 'vite';
 import legacy from '@vitejs/plugin-legacy';
 
 export default defineConfig({
-  root: 'src', // Use src as root directory
+  root: 'src',
   base: './', // Use relative paths for deployment flexibility
   build: {
-    outDir: '../dist', // Output to dist folder at project root
+    outDir: '../dist',
     emptyOutDir: true,
-    minify: 'terser', // Use terser for minification
+    minify: 'terser',
     terserOptions: {
       compress: {
         drop_console: false, // Keep console logs for debugging
@@ -17,7 +17,6 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
-        // Clean file naming
         entryFileNames: 'js/[name].min.js',
         chunkFileNames: 'js/[name].min.js',
         assetFileNames: (assetInfo) => {

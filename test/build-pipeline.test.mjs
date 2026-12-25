@@ -6,7 +6,8 @@ globalThis.window = {};
 await import('../src/js/build-pipeline.js');
 
 const pipeline = window.buildPipeline;
-const { languageForPath } = window.BuildPipeline;
+const { BuildPipeline } = window;
+const { languageForPath } = BuildPipeline;
 
 // Stands in for the preview's import map, which Node does not support.
 let importMap = {};
@@ -152,10 +153,9 @@ test('runs a single file that has an expression default export', async () => {
 });
 
 test('pins framework runtimes to a known major', () => {
-  const { imports } = pipeline.buildImportMap([
-    {
-      language: 'solid-jsx',
-      content: [
+  const { importMap: map } = pipeline.process(
+    toFiles({
+      'main.js': [
         'import { createSignal } from "solid-js";',
         'import { render } from "solid-js/web";',
         'import { onMount } from "svelte";',
@@ -173,10 +173,10 @@ test('pins framework runtimes to a known major', () => {
         'import get from "lodash/get";',
         'import x from "@scope/pkg/sub";',
       ].join('\n'),
-    },
-  ]);
+    }),
+  );
 
-  assert.deepEqual(imports, {
+  assert.deepEqual(map.imports, {
     'solid-js': 'https://esm.sh/solid-js@1',
     'solid-js/web': 'https://esm.sh/solid-js@1/web',
     svelte: 'https://esm.sh/svelte@4',
@@ -206,14 +206,43 @@ test('keeps the same top-level names in different files apart', async () => {
   assert.deepEqual(result, ['main', 'a', 'b']);
 });
 
-test('gives each compiled component its own module', () => {
-  const compiled = [
-    { path: 'A.svelte', language: 'svelte', code: 'function create_fragment() {}' },
-    { path: 'B.svelte', language: 'svelte', code: 'function create_fragment() {}' },
-  ];
-  const { js, inlined } = pipeline._buildEntryScript(compiled, new Set());
-  assert.equal(inlined.size, 0);
-  assert.equal(js, "await import('vfs:/A.svelte');\nawait import('vfs:/B.svelte');");
+test('mounts the components a page loads, but not the ones they import', async (t) => {
+  // Real compilers also reuse the same helper names in every file.
+  const compiler = {
+    compile: (code, { name }) => ({
+      js: {
+        code: `${code}
+function create_fragment() { return '${name}'; }
+export default class ${name} {
+  constructor() { (globalThis.result ??= []).push(create_fragment()); }
+}`,
+      },
+    }),
+  };
+  const loadSvelte = BuildPipeline.COMPILER_LOADERS.svelte;
+  globalThis.document = { getElementById: () => null };
+  t.after(() => {
+    BuildPipeline.COMPILER_LOADERS.svelte = loadSvelte;
+    delete globalThis.document;
+  });
+  const sources = {
+    'index.html': page('A.svelte', 'B.svelte'),
+    'A.svelte': "import Child from './Child.svelte';",
+    'B.svelte': '',
+    'Child.svelte': '',
+  };
+
+  const { errors } = pipeline.process(toFiles(sources));
+  assert.deepEqual(errors.map(({ path }) => path), ['A.svelte', 'B.svelte', 'Child.svelte']);
+
+  BuildPipeline.COMPILER_LOADERS.svelte = async () => {
+    throw new Error('offline');
+  };
+  await assert.rejects(pipeline.ensureCompilers(toFiles(sources)));
+
+  BuildPipeline.COMPILER_LOADERS.svelte = async () => compiler;
+  await pipeline.ensureCompilers(toFiles(sources));
+  assert.deepEqual(await runModule(sources), ['A', 'B']);
 });
 
 for (const [name, sources] of Object.entries({
@@ -384,4 +413,20 @@ test('lists the modules the preview loads over the network', () => {
       url: 'https://cdn.example/confetti.js',
     },
   ]);
+});
+
+test('stops endless loops, and only while loop protection is on', async () => {
+  for (const loop of [
+    'while (true) { n++; }',
+    'for (;;) { n++; }',
+    'do { n++; } while (true)',
+    'for (const x of endless()) { n = x; }',
+  ]) {
+    const main = `let n = 0;\nfunction* endless() { let i = 0; while (true) { yield i++; } }\n${loop}`;
+    await assert.rejects(runModule({ 'main.js': main }, { loopProtection: true }), RangeError);
+  }
+
+  const long = { 'main.js': 'let n = 0;\nfor (let i = 0; i < 2000; i++) { n++; }\nglobalThis.result = n;' };
+  assert.equal(await runModule(long), 2000);
+  await assert.rejects(runModule(long, { loopProtection: true }), RangeError);
 });
