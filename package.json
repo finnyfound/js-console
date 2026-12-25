@@ -21,6 +21,7 @@
   "author": "Finny Kochummen",
   "license": "MIT",
   "devDependencies": {
+    "@babel/standalone": "7.26.9",
     "@eslint/js": "^10.0.1",
     "@vitejs/plugin-legacy": "^8.2.7",
     "eslint": "^10.17.0",
