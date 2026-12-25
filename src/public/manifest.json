@@ -1,7 +1,7 @@
 {
   "name": "JS Formatter Console",
   "short_name": "JSF Console",
-  "description": "Free online JavaScript console with real-time code execution, HTML/CSS rendering, and advanced debugging features.",
+  "description": "Write JavaScript, TypeScript, HTML and CSS in your browser and see the result as you type. Free, with no account. Includes React, Vue and Svelte templates.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#132440",

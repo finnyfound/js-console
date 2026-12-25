@@ -126,7 +126,7 @@ class BuildPipeline {
 
   static _transpileWithBabel(name, code, filename, presets) {
     if (typeof Babel === 'undefined') {
-      throw new Error(`Babel is not loaded — ${name} cannot be transpiled.`);
+      throw new Error(`Babel is not loaded, so ${name} cannot be compiled.`);
     }
     return Babel.transform(code, { presets, filename }).code;
   }
@@ -154,7 +154,7 @@ class BuildPipeline {
 
   _requireCompiler(language, name) {
     if (!this.compilers[language]) {
-      throw new Error(`${name} is loading — save again to compile.`);
+      throw new Error(`${name} is still loading. Save again to compile.`);
     }
     return this.compilers[language];
   }

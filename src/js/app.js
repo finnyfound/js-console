@@ -508,12 +508,8 @@ class JSConsoleApp {
 
   showWelcomeMessage() {
     for (const line of [
-      'Welcome to Multi-Language Web Console!',
-      'JavaScript → Console | HTML/CSS/JS → Output tab',
-      'Switch tabs freely - HTML+CSS+JS work together seamlessly',
-      'All code executes automatically as you type - powered by loop detection',
-      "View complete web pages in the 'Output' tab",
-      "Use 'Clear Render' to start fresh, 'Clear Console' for JS output",
+      'Your code runs as you type. Logs appear here, and the page is in the Output tab.',
+      'You can also run JavaScript below. Try help().',
     ]) {
       this.consoleEngine.addOutput('info', [line]);
     }
@@ -952,11 +948,9 @@ class JSConsoleApp {
     // with it, without touching any of the app's own state.
     this.htmlRenderer.clear();
 
-    this.updateStatus('🛑 Emergency stop activated!');
+    this.updateStatus('Stopped');
     this.hideEmergencyStop();
-    this.consoleEngine.addOutput('warn', [
-      '🛑 Emergency stop activated - Execution halted',
-    ]);
+    this.consoleEngine.addOutput('warn', ['The preview was stopped.']);
   }
 
   toggleFullscreenPreview() {
@@ -1736,7 +1730,7 @@ class JSConsoleApp {
 
   // ========== Share via URL ==========
   async shareViaURL() {
-    this.updateStatus('Generating share URL…');
+    this.updateStatus('Creating share link…');
     try {
       const payload = JSON.stringify(
         this.files.map((f, i) => ({
@@ -1756,22 +1750,21 @@ class JSConsoleApp {
       const url = `${origin}${pathname}#project=br:${toBase64Url(compressed)}`;
 
       if (url.length > 8000) {
-        this.updateStatus('Project too large to share via URL');
+        this.updateStatus('This project is too large for a share link');
         return;
       }
 
       try {
         await navigator.clipboard.writeText(url);
-        this.showToast('Share URL copied to clipboard!');
-        this.updateStatus('Share URL copied');
+        this.showToast('Share link copied');
+        this.updateStatus('Share link copied');
       } catch {
         // Clipboard denied (non-HTTPS or activation timeout) — show the URL directly
-        prompt('Copy this share URL:', url);
-        this.showToast('Share URL ready — copy from dialog', { icon: 'info' });
-        this.updateStatus('Share URL ready');
+        prompt('Copy this share link:', url);
+        this.updateStatus('Share link ready');
       }
     } catch {
-      this.updateStatus('Failed to generate share URL');
+      this.updateStatus('Could not create the share link');
     }
   }
 
@@ -1788,7 +1781,7 @@ class JSConsoleApp {
       }
 
       const approved = window.confirm(
-        'This shared project may contain untrusted code. Load it into the editor without running it?',
+        'This link contains a project someone shared. Load it into the editor? Its code will not run yet.',
       );
       if (!approved) {
         removeHash();
@@ -1809,14 +1802,14 @@ class JSConsoleApp {
       // Opening a share link is not permission to execute its code. Leave a
       // blank sandbox until the user intentionally presses Run.
       this.htmlRenderer.clear();
-      this.showToast('Shared project loaded — review it, then press Run', {
+      this.showToast('Shared project loaded. Check the code, then press Ctrl+Enter to run it.', {
         icon: 'info',
         duration: 5000,
       });
-      this.updateStatus('Shared project loaded — not executed');
+      this.updateStatus('Shared project loaded, not run yet');
       return true;
     } catch {
-      this.updateStatus('Failed to load shared project');
+      this.updateStatus('Could not load the shared project');
       return false;
     }
   }

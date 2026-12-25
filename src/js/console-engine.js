@@ -35,11 +35,10 @@ class ConsoleEngine {
 
   printHelp() {
     for (const line of [
-      'JS Console — helpers available inside the preview iframe:',
-      '  $(sel)   — querySelector',
-      '  $$(sel)  — querySelectorAll (returned as an array)',
-      '  console.* — log, table, group, time, count, assert, dir, clear',
-      'Tip: code runs inside a sandboxed iframe — window.location.href is the preview URL.',
+      'Helpers for your code and this console:',
+      '  $(selector)   the first matching element',
+      '  $$(selector)  an array of all matching elements',
+      '  console       log, table, group, time, count, assert, dir, clear',
     ]) {
       this.addOutput('info', [line]);
     }
