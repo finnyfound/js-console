@@ -8,7 +8,8 @@
     "build": "vite build",
     "test": "node --test \"test/*.test.mjs\"",
     "preview": "vite preview",
-    "serve": "vite preview"
+    "serve": "vite preview",
+    "lint": "eslint ."
   },
   "keywords": [
     "javascript",
@@ -20,7 +21,10 @@
   "author": "Finny Kochummen",
   "license": "MIT",
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-legacy": "^8.2.7",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "vite": "^8.4.6"
   },
   "dependencies": {

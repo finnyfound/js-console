@@ -46,7 +46,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 ### Prerequisites
 
-- Node.js 16+
+- Node.js 22.13+
 - npm
 
 ### Running Locally
@@ -54,6 +54,8 @@ Thank you for your interest in contributing! This guide will help you get starte
 ```bash
 npm install       # Install dependencies
 npm run dev       # Start dev server at http://localhost:3000
+npm run lint      # Check the code with ESLint
+npm test          # Run the tests
 npm run build     # Production build
 npm run preview   # Preview production build
 ```
