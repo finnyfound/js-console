@@ -801,31 +801,50 @@ ${style ? `;(function(){const s=document.createElement("style");s.textContent=${
   }
 
   /**
-   * Get the loop safety setup code (variable declarations and __checkLoop function).
-   * Must be added once at the top of each module that has loop checks.
+   * Code that defines __checkLoop(), added once to each module with loop checks.
+   *
+   * It stops code that loops for too long without letting the page respond. A
+   * message to itself arrives as soon as the page is free again and restarts
+   * the count, so awaited loops, timers and event handlers each start afresh.
    */
   static getLoopSafetySetup() {
-    const maxIterations = 1500;
     const maxTime = 3000;
+    // Most that one step can add, so time spent in alert() or prompt() does not
+    // use up the limit.
+    const maxStepTime = 200;
 
     return `
-let __globalCounter = 0;
-let __loopStartTime = Date.now();
-const __maxIterations = ${maxIterations};
-const __maxTime = ${maxTime};
+const __checkLoop = (() => {
+  let skip = 0;
+  let lastTime = 0;
+  let loopTime = 0;
 
-const __checkLoop = () => {
-  __globalCounter++;
-  const currentTime = Date.now();
+  return () => {
+    // Reading the clock on every step would slow down fast loops
+    if (skip > 0) {
+      skip--;
+      return;
+    }
 
-  if (__globalCounter > __maxIterations) {
-    throw new RangeError("Potential infinite loop: exceeded " + __maxIterations + " iterations.");
-  }
-
-  if (currentTime - __loopStartTime > __maxTime) {
-    throw new Error("Loop safety: Maximum execution time (" + __maxTime + "ms) exceeded. Loop is taking too long.");
-  }
-};
+    const now = Date.now();
+    const elapsed = now - lastTime;
+    if (lastTime === 0) {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        skip = lastTime = loopTime = 0;
+        port1.close();
+      };
+      port2.postMessage(null);
+    } else {
+      loopTime += Math.min(elapsed, ${maxStepTime});
+      if (loopTime > ${maxTime}) {
+        throw new RangeError("Potential infinite loop: stopped after blocking the page for ${maxTime / 1000} seconds. Turn off loop protection to let it run.");
+      }
+      if (elapsed < 10) skip = 15;
+    }
+    lastTime = now;
+  };
+})();
 `;
   }
 }
